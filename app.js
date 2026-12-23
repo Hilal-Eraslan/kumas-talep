@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '11'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '12'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -116,7 +116,8 @@ const photos = (ids, label) => `<div class="f" data-photos><span>${label}</span>
   <div class="row"><button type="button" class="btn" data-pick="cam">Fotoğraf çek</button><button type="button" class="btn" data-pick="gal">Galeriden seç</button></div></div>`;
 const durumSel = r => `<select class="st" data-f="durum" data-s="${r.durum}">${Object.entries(DURUM).map(([k, v]) => `<option value="${k}" ${k === r.durum ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
 const quick = r => `<div class="quick"><label>Talep durumu${durumSel(r)}</label><label>Karşılanma tarihi<input type="date" data-f="karsilanma" value="${h(r.karsilanma)}"></label></div>`;
-const kaynakAd = r => r.kaynak === 'Rakip marka' ? (r.rakip || 'Rakip marka') : (r.rakip ? `Piyasa, ${r.rakip}` : 'Piyasa');
+const KENDI = 'Kendi geliştirmem';
+const kaynakAd = r => r.kaynak === KENDI ? KENDI : r.kaynak === 'Rakip marka' ? (r.rakip || 'Rakip marka') : (r.rakip ? `Piyasa, ${r.rakip}` : 'Piyasa');
 
 function talepFields(o, scope) {
   return `${text(o, 'talepEden', 'Talep eden', { list: 'talepEden' })}
@@ -124,8 +125,8 @@ function talepFields(o, scope) {
   ${date(o.date || today(), 'date', 'Talep tarihi')}${chips(o, 'tip', 'Talep tipi', TIP, scope)}`;
 }
 function sunumFields(o, scope) {
-  return `${chips(o, 'kaynak', 'Nerede gördüm?', ['Rakip marka', 'Piyasa'], scope)}
-  ${o.kaynak === 'Rakip marka' ? text(o, 'rakip', 'Rakip marka adı', { list: 'rakip' }) : text(o, 'rakip', 'Yer / firma', { opt: 1 })}
+  return `${chips(o, 'kaynak', 'Nerede gördüm?', ['Rakip marka', KENDI, ...(o.kaynak === 'Piyasa' ? ['Piyasa'] : [])], scope)}
+  ${o.kaynak === 'Rakip marka' ? text(o, 'rakip', 'Rakip marka adı', { list: 'rakip' }) : o.kaynak === 'Piyasa' ? text(o, 'rakip', 'Yer / firma', { opt: 1 }) : ''}
   ${text(o, 'marka', 'Sunduğum marka / ekip', { list: 'marka', opt: 1 })}${date(o.date || today(), 'date', 'Tarih')}`;
 }
 const aciklama = o => text(o, 'aciklama', 'Açıklama', { area: 1, opt: 1 });
@@ -147,7 +148,7 @@ const sade = s => fold(s).replace(/[^a-z0-9]/g, ''); // kod tiresiz ya da küç�
 function filtered() {
   const q = fold(L.q).trim(), qk = sade(q);
   return recs.filter(r => r.kind === L.kind && (!L.ay || r.date.startsWith(L.ay)) && (L.kind !== 'talep' || !L.durum || r.durum === L.durum) &&
-    (!q || (qk && sade(r.code).includes(qk)) || fold([r.code, r.marka, r.talepEden, r.tedarikci, r.aciklama, r.rakip, r.tip, ...(r.getirilen || []).flatMap(g => [g.tedarikci, g.aciklama])].join(' ')).includes(q)))
+    (!q || (qk && sade(r.code).includes(qk)) || fold([r.code, r.marka, r.talepEden, r.tedarikci, r.aciklama, r.kaynak === KENDI ? KENDI : r.rakip, r.tip, ...(r.getirilen || []).flatMap(g => [g.tedarikci, g.aciklama])].join(' ')).includes(q)))
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
 }
 function card(r) {
@@ -317,7 +318,7 @@ app.addEventListener('submit', async e => {
   btn.disabled = true; const now = Date.now();
   try {
     const r = { id: uid(), kind: o.kind, createdAt: now, updatedAt: now, date: o.date || today(), photos: o.photos, marka: (o.marka || '').trim(), tedarikci: '', aciklama: o.aciklama || '' };
-    Object.assign(r, o.kind === 'talep' ? { talepEden: o.talepEden.trim(), tip: o.tip, durum: 'devam', karsilanma: '', getirilen: [] } : { kaynak: o.kaynak, rakip: (o.rakip || '').trim() });
+    Object.assign(r, o.kind === 'talep' ? { talepEden: o.talepEden.trim(), tip: o.tip, durum: 'devam', karsilanma: '', getirilen: [] } : { kaynak: o.kaynak, rakip: o.kaynak === KENDI ? '' : (o.rakip || '').trim() });
     await addRecord(r); recs.push(r); draft = newDraft(o.kind); await saveDraft(); render(true);
     navigator.storage?.persist?.();
     const d = dialog(`<h2>Kayıt oluşturuldu</h2><p>Kumaşın üzerine bu kodu yazın:</p><div class="big">${r.code}</div><button class="btn pri full" data-ok>Tamam</button><a class="btn full" href="#k/${r.id}">Kaydı aç</a>`);
@@ -428,7 +429,7 @@ async function excel(data, name) {
     const g = T.flatMap(r => r.getirilen.filter(getDolu).map((x, i) => ({ ...x, r, i: i + 1 })));
     if (g.length) await sheet('Getirilenler', [['Talep Kodu', 14, x => x.r.code], ['Sıra', 7, x => x.i], ['Marka', 18, x => x.r.marka], ['Talep Eden', 20, x => x.r.talepEden], ['Cinsi', 11, x => x.cins], ['Tedarikçi', 22, x => x.tedarikci], ['Geliş Tarihi', 13, x => xd(x.date)], ['Açıklama', 36, x => x.aciklama]], g);
   }
-  if (S?.length) await sheet('Benim Sunduklarım', [['Kod', 14, r => r.code], ['Tarih', 13, r => xd(r.date)], ['Kaynak', 14, r => r.kaynak], ['Rakip Marka / Yer', 22, r => r.rakip], ['Sunulan Marka / Ekip', 22, r => r.marka], ['Tedarikçi', 22, r => r.tedarikci], ['Açıklama', 36, r => r.aciklama]], S);
+  if (S?.length) await sheet('Benim Sunduklarım', [['Kod', 14, r => r.code], ['Tarih', 13, r => xd(r.date)], ['Kaynak', 14, r => r.kaynak], ['Rakip Marka / Yer', 22, r => r.kaynak === KENDI ? '' : r.rakip], ['Sunulan Marka / Ekip', 22, r => r.marka], ['Tedarikçi', 22, r => r.tedarikci], ['Açıklama', 36, r => r.aciklama]], S);
   if (I?.length) await sheet('İyi İş Örnekleri', [['Yıl', 8, j => +j.date.slice(0, 4)], ['Ay', 12, j => AYLAR[+j.date.slice(5, 7) - 1]], ['Aksiyon Detay', 80, j => j.detay]], I);
   giveFile(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${name}${/\d$/.test(name) ? '' : '-' + today()}.xlsx`);
 }
@@ -481,7 +482,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && da
 (async () => {
   try {
     db = await openDb(); [recs, jobs] = [await all('records'), await all('jobs')];
-    draft = (await get('meta', 'draft'))?.v || newDraft('talep'); draftIs = (await get('meta', 'draftIs'))?.v || newDraftIs();
+    draft = (await get('meta', 'draft'))?.v || newDraft('talep'); if (draft.kaynak === 'Piyasa') draft.kaynak = 'Rakip marka';
+    draftIs = (await get('meta', 'draftIs'))?.v || newDraftIs();
     if (!draftIs.items) draftIs = { date: draftIs.date, items: [{ ...newItem(), baslik: draftIs.baslik, detay: draftIs.detay || '', photos: draftIs.photos || [] }] }; // eski sürümden kalan taslak
     draftIs.items.forEach(birlestir); await eskiIsler(); await eskiTedarikci();
     lastBackup = (await get('meta', 'lastBackup'))?.v || 0; render(true); guncelle(); cleanOrphans().catch(console.error);
