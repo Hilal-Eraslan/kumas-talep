@@ -1,0 +1,428 @@
+'use strict';
+/* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
+const $ = s => document.querySelector(s), app = $('#app');
+const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const p2 = n => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
+const trDate = s => s ? s.split('-').reverse().join('.') : '';
+const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const ayAd = m => `${AYLAR[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
+const uid = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
+const fold = s => String(s ?? '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+const TIP = ['Metraj', 'Kartela', 'Numune topu'];
+const DURUM = { devam: 'Devam ediyor', tamam: 'Tamamlandı', iptal: 'İptal edildi' };
+
+/* ---------- Veritabanı ---------- */
+let db, recs = [], jobs = [], draft, draftIs, lastBackup = 0;
+const openDb = () => new Promise((ok, no) => {
+  const r = indexedDB.open('kumas-talep-takip', 1);
+  r.onupgradeneeded = () => { for (const s of ['records', 'photos', 'jobs', 'meta']) r.result.createObjectStore(s, { keyPath: 'id' }); };
+  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+});
+const rq = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const get = (s, id) => rq(db.transaction(s).objectStore(s).get(id));
+const all = s => rq(db.transaction(s).objectStore(s).getAll());
+function write(s, fn) {
+  return new Promise((ok, no) => {
+    const t = db.transaction(s, 'readwrite'); fn(t.objectStore(s));
+    t.oncomplete = () => ok(); t.onabort = t.onerror = () => no(t.error);
+  }).catch(e => { toast(e?.name === 'QuotaExceededError' ? 'Telefonda yer kalmadı, kaydedilemedi' : 'Kaydedilemedi, tekrar deneyin'); throw e; });
+}
+const put = (s, o) => write(s, st => st.put(o));
+const del = (s, id) => write(s, st => st.delete(id));
+const saveRec = r => { r.updatedAt = Date.now(); return put('records', r); };
+const saveJob = j => { j.updatedAt = Date.now(); return put('jobs', j); };
+const saveDraft = () => put('meta', { id: 'draft', v: draft });
+const saveDraftIs = () => put('meta', { id: 'draftIs', v: draftIs });
+const newDraft = kind => ({ kind, photos: [], kaynak: 'Rakip marka' });
+
+/* Kod sayacı ve kayıt aynı işlemde yazılır; silinen kaydın kodu tekrar verilmez. */
+function addRecord(rec) {
+  const pre = rec.kind === 'talep' ? 'T' : 'S';
+  return new Promise((ok, no) => {
+    const t = db.transaction(['meta', 'records'], 'readwrite'), m = t.objectStore('meta');
+    m.get('sayac' + pre).onsuccess = e => {
+      const n = (e.target.result?.v || 0) + 1;
+      rec.code = `${pre}-${String(n).padStart(4, '0')}`;
+      m.put({ id: 'sayac' + pre, v: n }); t.objectStore('records').put(rec);
+    };
+    t.oncomplete = () => ok(rec); t.onabort = t.onerror = () => no(t.error);
+  });
+}
+
+/* ---------- Fotoğraf ---------- */
+const thumbs = new Map();
+function shrink(img, max, q) {
+  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(Error('görsel')), 'image/jpeg', q));
+}
+async function addPhoto(file) {
+  const u = URL.createObjectURL(file), img = new Image();
+  try {
+    img.src = u; await img.decode();
+    const p = { id: uid(), full: await shrink(img, 1600, .82), thumb: await shrink(img, 360, .8) };
+    await put('photos', p); return p.id;
+  } finally { URL.revokeObjectURL(u); }
+}
+async function thumbUrl(id) {
+  if (!thumbs.has(id)) { const p = await get('photos', id); if (!p) return ''; thumbs.set(id, URL.createObjectURL(p.thumb)); }
+  return thumbs.get(id);
+}
+const lazy = new IntersectionObserver(es => es.forEach(async e => {
+  if (!e.isIntersecting) return; lazy.unobserve(e.target);
+  const u = await thumbUrl(e.target.dataset.ph); if (u) e.target.src = u;
+}), { rootMargin: '400px' });
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const thumb = (id, alt = '') => id ? `<img class="sw" src="${BLANK}" data-ph="${id}" alt="${h(alt)}">` : '<span class="sw"></span>';
+const recPhotos = r => [...r.photos, ...(r.getirilen || []).flatMap(g => g.photos)];
+async function dropPhotos(ids) {
+  if (ids.length) await write('photos', st => ids.forEach(i => st.delete(i)));
+  ids.forEach(i => { if (thumbs.has(i)) { URL.revokeObjectURL(thumbs.get(i)); thumbs.delete(i); } });
+}
+async function cleanOrphans() { // yarım kalmış, hiçbir kayda bağlı olmayan eski görseller
+  const used = new Set([...recs.flatMap(recPhotos), ...jobs.flatMap(j => j.photos), ...draft.photos, ...draftIs.photos]);
+  const keys = await rq(db.transaction('photos').objectStore('photos').getAllKeys());
+  const old = Date.now() - 2 * 864e5;
+  await dropPhotos(keys.filter(k => !used.has(k) && parseInt(k.split('-')[0], 36) < old));
+}
+
+/* ---------- Arayüz parçaları ---------- */
+let tt;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2600); }
+function dialog(html) { const d = $('#dlg'); if (d.open) d.close(); d.innerHTML = html; d.showModal(); return d; }
+function ask(title, text, yes = 'Sil') {
+  return new Promise(ok => {
+    const d = dialog(`<h2>${h(title)}</h2><p>${h(text)}</p><div class="row"><button class="btn" value="0">Vazgeç</button><button class="btn del" value="1">${h(yes)}</button></div>`);
+    let r = false; d.querySelectorAll('button').forEach(b => b.onclick = () => { r = b.value === '1'; d.close(); });
+    d.addEventListener('close', () => ok(r), { once: true });
+  });
+}
+const text = (o, f, label, { list, area, ph = '', opt } = {}) => `<label class="f"><span>${label}${opt ? ' <small>(isteğe bağlı)</small>' : ''}</span>${area
+  ? `<textarea data-f="${f}" placeholder="${h(ph)}">${h(o[f])}</textarea>`
+  : `<input data-f="${f}" value="${h(o[f])}" placeholder="${h(ph)}" autocomplete="off" ${list ? `list="dl-${list}"` : ''}>`}</label>`;
+const date = (v, f, label) => `<label class="f"><span>${label}</span><input type="date" data-f="${f}" value="${h(v)}"></label>`;
+const chips = (o, f, label, opts, scope) => `<fieldset class="f"><legend>${label}</legend><div class="chips">${opts.map(v =>
+  `<label><input type="radio" name="${scope}-${f}" data-f="${f}" value="${v}" ${o[f] === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></fieldset>`;
+const photos = (ids, label) => `<div class="f" data-photos><span>${label}</span><div class="photos">${ids.map((i, n) =>
+  `<button type="button" data-view="${i}" aria-label="${n + 1}. görseli büyüt">${thumb(i)}</button>`).join('')}</div>
+  <div class="row"><button type="button" class="btn" data-pick="cam">Fotoğraf çek</button><button type="button" class="btn" data-pick="gal">Galeriden seç</button></div></div>`;
+const durumSel = r => `<select class="st" data-f="durum" data-s="${r.durum}">${Object.entries(DURUM).map(([k, v]) => `<option value="${k}" ${k === r.durum ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
+const quick = r => `<div class="quick"><label>Talep durumu${durumSel(r)}</label><label>Karşılanma tarihi<input type="date" data-f="karsilanma" value="${h(r.karsilanma)}"></label></div>`;
+const kaynakAd = r => r.kaynak === 'Rakip marka' ? (r.rakip || 'Rakip marka') : (r.rakip ? `Piyasa, ${r.rakip}` : 'Piyasa');
+
+function talepFields(o, scope) {
+  return `${text(o, 'talepEden', 'Talep eden', { list: 'talepEden' })}
+  ${chips(o, 'gorev', 'Talep edenin görevi <small>(isteğe bağlı)</small>', ['Buyer', 'Tasarımcı'], scope)}
+  ${text(o, 'marka', 'Marka', { list: 'marka' })}
+  ${date(o.date || today(), 'date', 'Talep tarihi')}${chips(o, 'tip', 'Talep tipi', TIP, scope)}`;
+}
+function sunumFields(o, scope) {
+  return `${chips(o, 'kaynak', 'Nerede gördüm?', ['Rakip marka', 'Piyasa'], scope)}
+  ${o.kaynak === 'Rakip marka' ? text(o, 'rakip', 'Rakip marka adı', { list: 'rakip' }) : text(o, 'rakip', 'Yer / firma', { opt: 1 })}
+  ${text(o, 'marka', 'Sunduğum marka / ekip', { list: 'marka', opt: 1 })}${date(o.date || today(), 'date', 'Tarih')}`;
+}
+const sonFields = o => text(o, 'tedarikci', 'Tedarikçi ismi', { list: 'tedarikci', opt: 1 }) + text(o, 'aciklama', 'Açıklama', { area: 1, opt: 1 });
+
+/* ---------- Ekranlar ---------- */
+let L = { kind: 'talep', q: '', durum: '', ay: '' }, ay = today().slice(0, 7), dayShown = today();
+
+function vYeni() {
+  dayShown = today(); const d = draft, t = d.kind === 'talep';
+  return `<form class="finder" id="bul"><label class="f" style="margin:0"><span>Kumaş kodu ile bul</span></label>
+  <div class="find"><input id="kod" aria-label="Kumaş kodu" placeholder="T-0001" autocapitalize="characters" autocomplete="off" spellcheck="false"><button class="btn">Bul</button></div><div id="kodErr" class="err" style="margin:6px 0 0" role="alert"></div></form>
+  <h1>Yeni kayıt</h1>
+  <div class="seg"><button data-kind="talep" aria-pressed="${t}">Gelen talep</button><button data-kind="sunum" aria-pressed="${!t}">Benim sunduğum</button></div>
+  <form id="yeni" data-scope="draft" novalidate>${photos(d.photos, 'Kumaş görseli')}
+  ${t ? talepFields(d, 'd') : sunumFields(d, 'd')}${sonFields(d)}
+  <div id="hata" class="err" role="alert"></div>
+  <button class="btn pri full">Kaydet ve kod oluştur</button></form>`;
+}
+function filtered() {
+  const q = fold(L.q).trim();
+  return recs.filter(r => r.kind === L.kind && (!L.ay || r.date.startsWith(L.ay)) && (L.kind !== 'talep' || !L.durum || r.durum === L.durum) &&
+    (!q || fold([r.code, r.marka, r.talepEden, r.tedarikci, r.aciklama, r.rakip, r.tip, ...(r.getirilen || []).flatMap(g => [g.tedarikci, g.aciklama])].join(' ')).includes(q)))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+}
+function card(r) {
+  const n = r.getirilen?.length;
+  const sub = r.kind === 'talep' ? [r.talepEden, r.tip, trDate(r.date)] : [r.marka && `Sunulan: ${r.marka}`, trDate(r.date)];
+  return `<article class="card" data-scope="rec:${r.id}"><a class="top" href="#k/${r.id}">${thumb(recPhotos(r)[0])}<div><span class="code">${h(r.code)}</span>
+  <b>${h(r.kind === 'talep' ? r.marka : kaynakAd(r))}</b><span class="mut">${h(sub.filter(Boolean).join(', '))}${n ? `<br>${n} kumaş/kartela getirildi` : ''}${r.tedarikci ? `<br>Tedarikçi: ${h(r.tedarikci)}` : ''}</span></div></a>${r.kind === 'talep' ? quick(r) : ''}</article>`;
+}
+function listBody() {
+  const x = filtered();
+  $('#say').textContent = `${x.length} kayıt`; $('#xls').disabled = !x.length;
+  $('#cards').innerHTML = x.map(card).join('') || `<p class="empty">${recs.some(r => r.kind === L.kind) ? 'Bu filtreye uyan kayıt yok.' : 'Henüz kayıt yok. "Yeni" sekmesinden ilk kaydı ekleyin.'}</p>`;
+  hydrate();
+}
+function vListe() {
+  const t = L.kind === 'talep', mine = recs.filter(r => r.kind === L.kind), aylar = [...new Set(mine.map(r => r.date.slice(0, 7)))].sort().reverse();
+  if (L.ay && !aylar.includes(L.ay)) L.ay = '';
+  const since = lastBackup || Math.min(...recs.map(r => r.createdAt));
+  return `${recs.length && Date.now() - since > 14 * 864e5 ? '<p class="note">Son yedeğin üzerinden 14 günden fazla geçti. <a href="#veri">Yedek al</a></p>' : ''}
+  <div class="head"><h1>Kayıtlar</h1><button class="btn" id="xls">Excel'e aktar</button></div>
+  <div class="seg"><button data-lkind="talep" aria-pressed="${t}">Talepler</button><button data-lkind="sunum" aria-pressed="${!t}">Benim sunduklarım</button></div>
+  <div class="row"><input id="ara" type="search" aria-label="Ara" placeholder="Kod, marka, kişi, tedarikçi" value="${h(L.q)}" style="flex:1 1 100%">
+  <select id="ayf" aria-label="Ay"><option value="">Tüm aylar</option>${aylar.map(a => `<option value="${a}" ${a === L.ay ? 'selected' : ''}>${ayAd(a)}</option>`).join('')}</select></div>
+  ${t ? `<div class="chips" style="margin-top:10px">${[['', 'Tümü'], ...Object.entries(DURUM)].map(([k, v]) => `<button data-durum="${k}" aria-pressed="${L.durum === k}">${v}</button>`).join('')}</div>` : ''}
+  <p class="mut" id="say" style="margin:12px 0 0"></p><div class="cards" id="cards" style="margin-top:8px"></div>`;
+}
+function vKayit(r) {
+  const t = r.kind === 'talep';
+  return `<div class="head"><button class="btn" data-geri>Geri</button><span class="code">${h(r.code)}</span></div>
+  <div data-scope="rec:${r.id}">${photos(r.photos, t ? 'Talep edilen kumaş' : 'Kumaş görseli')}
+  ${t ? quick(r) + '<h2>Talep bilgileri</h2>' + talepFields(r, 'r') : sunumFields(r, 'r')}</div>
+  ${t ? `<h2>Getirdiğim kumaş ve kartelalar</h2><p class="mut">Her tedarikçi ya da kartela için ayrı ekleyin.</p>
+  <div class="cards">${r.getirilen.map((g, i) => `<section class="card" data-scope="get:${r.id}:${g.id}"><div class="head"><b>${i + 1}. getirilen</b><button class="btn del" data-delget="${g.id}">Sil</button></div>
+  ${photos(g.photos, 'Görseller')}${chips(g, 'cins', 'Ne getirdim?', ['Kartela', 'Kumaş'], g.id)}${text(g, 'tedarikci', 'Tedarikçi ismi', { list: 'tedarikci' })}${date(g.date, 'date', 'Geliş tarihi')}${text(g, 'aciklama', 'Açıklama', { area: 1, opt: 1 })}</section>`).join('')}</div>
+  <button class="btn full" data-addget style="margin-top:12px">Kumaş / kartela ekle</button><h2>Talep sonucu</h2>` : ''}
+  <div data-scope="rec:${r.id}">${sonFields(r)}</div>
+  <p class="mut">Değişiklikler yazdıkça kaydedilir.</p><button class="btn del full" data-delrec>Kaydı sil</button>`;
+}
+const isFields = o => text(o, 'baslik', 'Ne yaptım?', { ph: 'Kısa başlık' }) + text(o, 'detay', 'Detay / sonuç', { area: 1, opt: 1 }) + date(o.date || today(), 'date', 'Tarih') + photos(o.photos, 'Görsel <small>(isteğe bağlı)</small>');
+const ayIsler = () => jobs.filter(j => j.date.startsWith(ay)).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
+const ayOzet = () => {
+  const t = recs.filter(r => r.kind === 'talep');
+  return [['Gelen talep', t.filter(r => r.date.startsWith(ay)).length], ['Karşılanan talep', t.filter(r => r.durum === 'tamam' && (r.karsilanma || '').startsWith(ay)).length],
+  ['Benim sunduğum kumaş', recs.filter(r => r.kind === 'sunum' && r.date.startsWith(ay)).length]];
+};
+function vIsler() {
+  const x = ayIsler(); dayShown = today();
+  return `<h1>İyi iş örnekleri</h1>
+  <details class="card" ${draftIs.baslik || draftIs.detay || draftIs.photos.length || !jobs.length ? 'open' : ''} style="margin-bottom:18px"><summary style="font-weight:650;padding:6px 0;cursor:pointer">Yeni iyi iş ekle</summary>
+  <form id="isform" data-scope="draftIs" style="margin-top:12px" novalidate>${isFields(draftIs)}<div id="hata" class="err" role="alert"></div><button class="btn pri full">Kaydet</button></form></details>
+  <div class="month"><button class="btn" data-ay="-1" aria-label="Önceki ay">‹</button><b>${ayAd(ay)}</b><button class="btn" data-ay="1" aria-label="Sonraki ay">›</button></div>
+  <p class="mut" style="text-align:center">${ayOzet().map(([k, v]) => `${k}: ${v}`).join(', ')}</p>
+  <div class="row"><button class="btn" id="kopya" ${x.length ? '' : 'disabled'}>Özeti kopyala</button><button class="btn" id="isxls" ${x.length ? '' : 'disabled'}>Excel'e aktar</button></div>
+  <div class="cards">${x.map(j => `<a class="card job" href="#i/${j.id}"><span class="mut">${trDate(j.date)}</span><b>${h(j.baslik)}</b>${j.detay ? `<p>${h(j.detay)}</p>` : ''}${j.photos.length ? `<div class="photos" style="margin:10px 0 0">${j.photos.map(i => `<span style="width:72px;height:72px">${thumb(i)}</span>`).join('')}</div>` : ''}</a>`).join('') || '<p class="empty">Bu ay için kayıt yok.</p>'}</div>`;
+}
+const vIs = j => `<div class="head"><button class="btn" data-geri>Geri</button></div><h1>İyi işi düzenle</h1><div data-scope="job:${j.id}">${isFields(j)}</div><p class="mut">Değişiklikler yazdıkça kaydedilir.</p><button class="btn del full" data-deljob>Kaydı sil</button>`;
+const vVeri = () => `<h1>Yedek ve aktarım</h1>
+  <p>Kayıtlar ve görseller yalnızca bu telefonda durur. Telefon değişirse ya da tarayıcı verileri silinirse yedek dosyasından geri yüklenir.</p>
+  <p class="mut">${recs.length} kumaş kaydı, ${jobs.length} iyi iş. ${lastBackup ? `Son yedek: ${new Date(lastBackup).toLocaleDateString('tr-TR')}` : 'Henüz yedek alınmadı.'}</p>
+  <button class="btn pri full" id="yedek">Yedek al</button>
+  <button class="btn full" id="yukle" style="margin-top:10px">Yedekten geri yükle</button>
+  <p class="mut" style="margin-top:8px">Geri yükleme mevcut kayıtları silmez, üzerine ekler. Aynı kayıt iki yerde varsa en son değiştirilen kalır.</p>
+  <h2>Excel</h2><button class="btn full" id="xlsall" ${recs.length || jobs.length ? '' : 'disabled'}>Tüm kayıtları Excel'e aktar</button>`;
+
+function hydrate() { document.querySelectorAll('img[data-ph]').forEach(i => { if (thumbs.has(i.dataset.ph)) i.src = thumbs.get(i.dataset.ph); else lazy.observe(i); }); }
+function lists() {
+  const g = recs.flatMap(r => r.getirilen || []), set = { talepEden: recs.map(r => r.talepEden), marka: recs.map(r => r.marka), rakip: recs.filter(r => r.kaynak === 'Rakip marka').map(r => r.rakip), tedarikci: [...recs, ...g].map(r => r.tedarikci) };
+  for (const k in set) $('#dl-' + k).innerHTML = [...new Set(set[k].filter(Boolean).map(s => s.trim()))].sort((a, b) => a.localeCompare(b, 'tr')).map(v => `<option value="${h(v)}">`).join('');
+}
+let depth = 0;
+function render(top) {
+  const [r, id] = (location.hash.slice(1) || 'yeni').split('/'); let tab = r, y = scrollY;
+  if (r === 'k') { const x = recs.find(k => k.id === id); if (!x) return location.replace('#liste'); app.innerHTML = vKayit(x); tab = 'liste'; }
+  else if (r === 'i') { const x = jobs.find(k => k.id === id); if (!x) return location.replace('#isler'); app.innerHTML = vIs(x); tab = 'isler'; }
+  else if (r === 'liste') { app.innerHTML = vListe(); listBody(); }
+  else if (r === 'isler') app.innerHTML = vIsler();
+  else if (r === 'veri') app.innerHTML = vVeri();
+  else { app.innerHTML = vYeni(); tab = 'yeni'; }
+  document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  lists(); hydrate(); scrollTo(0, top ? 0 : y);
+}
+const pos = {};
+let cur = location.hash;
+addEventListener('scroll', () => { pos[location.hash] = scrollY; }, { passive: true });
+addEventListener('hashchange', () => {
+  depth++; const back = /^#[ki]\//.test(cur) && !/^#[ki]\//.test(location.hash) ? pos[location.hash] || 0 : 0;
+  cur = location.hash; ['#dlg', '#viewer'].forEach(s => $(s).open && $(s).close()); render(true); scrollTo(0, back);
+});
+
+/* ---------- Veri bağlama ---------- */
+function resolve(el) {
+  const s = el.closest('[data-scope]')?.dataset.scope; if (!s) return;
+  const [k, id, gid] = s.split(':');
+  if (k === 'draft') return { o: draft, save: saveDraft };
+  if (k === 'draftIs') return { o: draftIs, save: saveDraftIs };
+  if (k === 'job') { const o = jobs.find(j => j.id === id); return { o, save: () => saveJob(o) }; }
+  const r = recs.find(x => x.id === id);
+  return { o: k === 'get' ? r.getirilen.find(g => g.id === gid) : r, save: () => saveRec(r), rec: r };
+}
+app.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'ara') { L.q = t.value; return listBody(); }
+  if (t.id === 'kod') { $('#kodErr').textContent = ''; return; }
+  const f = t.dataset.f, x = f && resolve(t); if (!x) return;
+  if (f === 'date' && !t.value) return; // ana tarih boş bırakılamaz
+  if (f === 'baslik' && !t.value.trim() && x.o !== draftIs) return;
+  x.o[f] = t.value; t.classList.remove('bad'); x.save();
+  if (f === 'durum') t.dataset.s = t.value;
+  if (f === 'kaynak') render();
+});
+app.addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'ayf') { L.ay = t.value; return listBody(); }
+  if (t.dataset.f === 'date' && !t.value) { t.value = resolve(t).o.date || today(); toast('Tarih boş bırakılamaz'); }
+  if (t.dataset.f === 'durum' || t.dataset.f === 'karsilanma') toast('Kaydedildi');
+});
+function pick(cam, done) {
+  const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*';
+  if (cam) i.capture = 'environment'; else i.multiple = true;
+  i.style.display = 'none'; document.body.append(i);
+  i.onchange = () => { done([...i.files]); i.remove(); }; i.oncancel = () => i.remove(); i.click();
+}
+app.addEventListener('submit', async e => {
+  e.preventDefault(); const f = e.target;
+  if (f.id === 'bul') return bul($('#kod').value);
+  const btn = f.querySelector('.btn.pri'); if (btn.disabled) return;
+  const need = f.id === 'isform' ? [['baslik', 'Ne yaptım']] : draft.kind === 'talep' ? [['talepEden', 'Talep eden'], ['marka', 'Marka'], ['tip', 'Talep tipi']] : draft.kaynak === 'Rakip marka' ? [['rakip', 'Rakip marka adı']] : [];
+  const o = f.id === 'isform' ? draftIs : draft, miss = need.filter(([k]) => !String(o[k] || '').trim());
+  if (miss.length) {
+    $('#hata').textContent = `Eksik bilgi: ${miss.map(m => m[1]).join(', ')}`;
+    miss.forEach(([k]) => f.querySelector(`[data-f="${k}"]:not([type=radio])`)?.classList.add('bad'));
+    f.querySelector(`[data-f="${miss[0][0]}"]`).focus(); return;
+  }
+  btn.disabled = true; const now = Date.now();
+  try {
+    if (f.id === 'isform') {
+      const j = { id: uid(), createdAt: now, baslik: o.baslik.trim(), detay: o.detay || '', date: o.date || today(), photos: o.photos };
+      await saveJob(j); jobs.push(j); ay = j.date.slice(0, 7); draftIs = { photos: [] }; await saveDraftIs(); render(); toast('Kaydedildi'); return;
+    }
+    const r = { id: uid(), kind: o.kind, createdAt: now, updatedAt: now, date: o.date || today(), photos: o.photos, marka: (o.marka || '').trim(), tedarikci: (o.tedarikci || '').trim(), aciklama: o.aciklama || '' };
+    Object.assign(r, o.kind === 'talep' ? { talepEden: o.talepEden.trim(), gorev: o.gorev || '', tip: o.tip, durum: 'devam', karsilanma: '', getirilen: [] } : { kaynak: o.kaynak, rakip: (o.rakip || '').trim() });
+    await addRecord(r); recs.push(r); draft = newDraft(o.kind); await saveDraft(); render(true);
+    navigator.storage?.persist?.();
+    const d = dialog(`<h2>Kayıt oluşturuldu</h2><p>Kumaşın üzerine bu kodu yazın:</p><div class="big">${r.code}</div><button class="btn pri full" data-ok>Tamam</button><a class="btn full" href="#k/${r.id}">Kaydı aç</a>`);
+    d.querySelector('[data-ok]').onclick = () => d.close();
+  } catch (err) { btn.disabled = false; toast('Kaydedilemedi, tekrar deneyin'); console.error(err); }
+});
+function bul(q) {
+  const m = q.toUpperCase().replace(/[^A-Z0-9]/g, '').match(/^([TS]?)0*(\d+)$/);
+  const x = m ? recs.filter(r => +r.code.slice(2) === +m[2] && (!m[1] || r.code[0] === m[1])) : [];
+  if (!x.length) { $('#kodErr').textContent = q.trim() ? `"${q.trim()}" koduyla kayıt bulunamadı.` : 'Kumaşın üzerindeki kodu yazın.'; return; }
+  if (x.length === 1) { location.hash = '#k/' + x[0].id; return; }
+  dialog(`<h2>Hangisi?</h2>${x.map(r => `<a class="btn full" href="#k/${r.id}"><span class="code">${h(r.code)}</span> ${h(r.kind === 'talep' ? r.marka : kaynakAd(r))}</a>`).join('')}`);
+}
+app.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  const recId = location.hash.split('/')[1];
+  if (d.kind) { draft.kind = d.kind; saveDraft(); render(); }
+  else if (d.lkind) { L.kind = d.lkind; render(); }
+  else if ('durum' in d) { L.durum = d.durum; b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); listBody(); }
+  else if (d.pick) {
+    const x = resolve(b);
+    pick(d.pick === 'cam', async files => {
+      if (!files.length) return; toast('Görsel ekleniyor…'); let bad = 0;
+      for (const f of files) { try { x.o.photos.push(await addPhoto(f)); await x.save(); } catch (err) { bad++; console.error(err); } }
+      render(); toast(bad ? `${bad} görsel eklenemedi` : 'Görsel eklendi');
+    });
+  }
+  else if (d.view) view(d.view, resolve(b));
+  else if ('geri' in d) { if (depth) history.back(); else location.hash = location.hash.startsWith('#i') ? '#isler' : '#liste'; }
+  else if ('addget' in d) { const r = recs.find(x => x.id === recId); r.getirilen.push({ id: uid(), cins: 'Kartela', tedarikci: '', aciklama: '', date: today(), photos: [] }); await saveRec(r); render(); app.querySelector('.cards .card:last-child').scrollIntoView({ block: 'start' }); }
+  else if (d.delget) { const r = recs.find(x => x.id === recId), g = r.getirilen.find(x => x.id === d.delget); if (await ask('Bu getirilen silinsin mi?', 'Bilgileri ve görselleri kalıcı olarak silinir.')) { r.getirilen = r.getirilen.filter(x => x !== g); await saveRec(r); await dropPhotos(g.photos); render(); } }
+  else if ('delrec' in d) { const r = recs.find(x => x.id === recId); if (await ask(`${r.code} silinsin mi?`, 'Kayıt ve tüm görselleri kalıcı olarak silinir.')) { await del('records', r.id); recs = recs.filter(x => x !== r); await dropPhotos(recPhotos(r)); location.replace('#liste'); toast('Kayıt silindi'); } }
+  else if ('deljob' in d) { const j = jobs.find(x => x.id === recId); if (await ask('Bu iyi iş silinsin mi?', 'Kayıt ve görselleri kalıcı olarak silinir.')) { await del('jobs', j.id); jobs = jobs.filter(x => x !== j); await dropPhotos(j.photos); location.replace('#isler'); toast('Kayıt silindi'); } }
+  else if (d.ay) { const [y, m] = ay.split('-').map(Number), n = new Date(y, m - 1 + +d.ay, 1); ay = `${n.getFullYear()}-${p2(n.getMonth() + 1)}`; render(); }
+  else if (b.id === 'kopya') {
+    const s = `${ayAd(ay)}: İyi iş örnekleri\n\n${ayIsler().map((j, i) => `${i + 1}. ${j.baslik} (${trDate(j.date)})${j.detay ? '\n' + j.detay : ''}`).join('\n\n')}\n\n${ayOzet().map(([k, v]) => `${k}: ${v}`).join('\n')}`;
+    try { await navigator.clipboard.writeText(s); toast('Özet kopyalandı'); } catch { dialog(`<h2>Özet</h2><textarea style="height:50vh" readonly>${h(s)}</textarea>`); }
+  }
+  else if (b.id === 'xls') { const x = filtered(); busy(b, () => excel(L.kind === 'talep' ? { talep: x } : { sunum: x }, L.kind === 'talep' ? 'kumas-talepleri' : 'sundugum-kumaslar')); }
+  else if (b.id === 'isxls') busy(b, () => excel({ is: ayIsler() }, `iyi-isler-${ay}`));
+  else if (b.id === 'xlsall') { const s = (a, c) => a.date.localeCompare(c.date) || a.createdAt - c.createdAt; busy(b, () => excel({ talep: recs.filter(r => r.kind === 'talep').sort(s), sunum: recs.filter(r => r.kind === 'sunum').sort(s), is: [...jobs].sort(s) }, 'kumas-tum-kayitlar')); }
+  else if (b.id === 'yedek') busy(b, yedek);
+  else if (b.id === 'yukle') { const i = document.createElement('input'); i.type = 'file'; i.style.display = 'none'; document.body.append(i); i.onchange = () => { busy(b, () => yukle(i.files[0])); i.remove(); }; i.click(); }
+});
+async function busy(b, fn) {
+  const t = b.textContent; b.disabled = true; b.textContent = 'Hazırlanıyor…';
+  try { await fn(); } catch (e) { console.error(e); toast(e.userMsg || 'İşlem tamamlanamadı, tekrar deneyin'); } finally { b.disabled = false; b.textContent = t; }
+}
+async function view(id, x) {
+  const p = await get('photos', id); if (!p) return toast('Görsel bulunamadı');
+  const u = URL.createObjectURL(p.full), v = $('#viewer');
+  v.innerHTML = `<img src="${u}" alt="Kumaş görseli"><div class="row"><button class="btn del">Görseli sil</button><button class="btn" autofocus>Kapat</button></div>`;
+  const [bd, bk] = v.querySelectorAll('button'); bk.onclick = () => v.close();
+  bd.onclick = async () => { if (!await ask('Görsel silinsin mi?', 'Bu işlem geri alınamaz.')) return; x.o.photos = x.o.photos.filter(i => i !== id); await x.save(); await dropPhotos([id]); v.close(); render(); };
+  v.addEventListener('close', () => URL.revokeObjectURL(u), { once: true }); v.showModal();
+}
+
+/* ---------- Dosya verme ---------- */
+function giveFile(blob, name, done) {
+  const file = new File([blob], name, { type: blob.type }), can = navigator.canShare?.({ files: [file] });
+  const d = dialog(`<h2>Dosya hazır</h2><p class="mut">${h(name)}</p>${can ? '<button class="btn pri full" data-s>Paylaş / Dosyalara kaydet</button>' : ''}<button class="btn ${can ? '' : 'pri'} full" data-d>İndir</button><button class="btn full" data-k>Kapat</button>`);
+  if (can) d.querySelector('[data-s]').onclick = async () => { try { await navigator.share({ files: [file] }); done?.(); d.close(); } catch (e) { if (e.name !== 'AbortError') toast('Paylaşılamadı, İndir seçeneğini deneyin'); } };
+  d.querySelector('[data-d]').onclick = () => { const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 6e4); done?.(); d.close(); };
+  d.querySelector('[data-k]').onclick = () => d.close();
+}
+const b64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(b); });
+
+/* ---------- Excel ---------- */
+const loadXl = () => window.ExcelJS ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'exceljs.min.js'; s.onload = ok; s.onerror = () => { s.remove(); no(Object.assign(Error('exceljs'), { userMsg: 'Excel bileşeni yüklenemedi, internete bağlanıp tekrar deneyin' })); }; document.head.append(s); });
+const xd = s => s ? new Date(s + 'T00:00:00Z') : null;
+async function excel(data, name) {
+  await loadXl(); const wb = new ExcelJS.Workbook();
+  async function sheet(title, cols, rows) { // cols: [başlık, genişlik, değer]; row.photos görseller en sona yan yana
+    const ws = wb.addWorksheet(title, { views: [{ state: 'frozen', ySplit: 1 }], pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+    const n = Math.max(0, ...rows.map(r => r.photos.length));
+    ws.columns = [...cols.map(c => ({ header: c[0], width: c[1] })), ...Array.from({ length: n }, (_, i) => ({ header: `Görsel ${i + 1}`, width: 17 }))];
+    const hd = ws.getRow(1); hd.height = 24; hd.eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F5A66' } }; c.alignment = { vertical: 'middle' }; });
+    for (const [i, r] of rows.entries()) {
+      const row = ws.addRow(cols.map(c => c[2](r) ?? '')); if (r.photos.length) row.height = 88;
+      row.eachCell({ includeEmpty: true }, c => { c.alignment = { vertical: 'middle', wrapText: true }; if (c.value instanceof Date) { c.numFmt = 'dd.mm.yyyy'; c.alignment.horizontal = 'left'; } });
+      for (const [k, id] of r.photos.entries()) {
+        const p = await get('photos', id); if (!p) continue;
+        const bmp = await createImageBitmap(p.thumb), s = 108 / Math.max(bmp.width, bmp.height);
+        ws.addImage(wb.addImage({ base64: await b64(p.thumb), extension: 'jpeg' }), { tl: { col: cols.length + k + .05, row: i + 1.05 }, ext: { width: bmp.width * s, height: bmp.height * s }, editAs: 'oneCell' }); bmp.close();
+      }
+    }
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
+  }
+  const T = data.talep, S = data.sunum, I = data.is;
+  if (T?.length) {
+    await sheet('Talepler', [['Kod', 10, r => r.code], ['Talep Tarihi', 13, r => xd(r.date)], ['Talep Eden', 20, r => r.talepEden], ['Görevi', 12, r => r.gorev], ['Marka', 18, r => r.marka], ['Talep Tipi', 13, r => r.tip], ['Talep Durumu', 15, r => DURUM[r.durum]], ['Karşılanma Tarihi', 18, r => xd(r.karsilanma)], ['Tedarikçi', 22, r => r.tedarikci], ['Açıklama', 36, r => r.aciklama], ['Getirilen Sayısı', 16, r => r.getirilen.length]], T);
+    const g = T.flatMap(r => r.getirilen.map((x, i) => ({ ...x, r, i: i + 1 })));
+    if (g.length) await sheet('Getirilenler', [['Talep Kodu', 12, x => x.r.code], ['Sıra', 7, x => x.i], ['Marka', 18, x => x.r.marka], ['Talep Eden', 20, x => x.r.talepEden], ['Cinsi', 11, x => x.cins], ['Tedarikçi', 22, x => x.tedarikci], ['Geliş Tarihi', 13, x => xd(x.date)], ['Açıklama', 36, x => x.aciklama]], g);
+  }
+  if (S?.length) await sheet('Benim Sunduklarım', [['Kod', 10, r => r.code], ['Tarih', 13, r => xd(r.date)], ['Kaynak', 14, r => r.kaynak], ['Rakip Marka / Yer', 22, r => r.rakip], ['Sunulan Marka / Ekip', 22, r => r.marka], ['Tedarikçi', 22, r => r.tedarikci], ['Açıklama', 36, r => r.aciklama]], S);
+  if (I?.length) await sheet('İyi İş Örnekleri', [['Ay', 15, j => ayAd(j.date.slice(0, 7))], ['Tarih', 13, j => xd(j.date)], ['Ne Yaptım', 36, j => j.baslik], ['Detay / Sonuç', 55, j => j.detay]], I);
+  giveFile(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${name}${/\d$/.test(name) ? '' : '-' + today()}.xlsx`);
+}
+
+/* ---------- Yedek: her satır bir kayıt ---------- */
+async function yedek() {
+  const parts = [JSON.stringify({ t: 'kumas-talep-yedek', v: 1 }) + '\n'];
+  for (const m of ['sayacT', 'sayacS']) { const x = await get('meta', m); if (x) parts.push(JSON.stringify({ t: 'meta', d: x }) + '\n'); }
+  const ids = [...recs.flatMap(recPhotos), ...jobs.flatMap(j => j.photos)];
+  for (const id of ids) { const p = await get('photos', id); if (p) parts.push(new Blob([JSON.stringify({ t: 'photo', id, full: await b64(p.full), thumb: await b64(p.thumb) }) + '\n'])); }
+  recs.forEach(d => parts.push(JSON.stringify({ t: 'rec', d }) + '\n')); jobs.forEach(d => parts.push(JSON.stringify({ t: 'job', d }) + '\n'));
+  parts.push(JSON.stringify({ t: 'son' }) + '\n');
+  giveFile(new Blob(parts, { type: 'text/plain' }), `kumas-talep-yedek-${today()}.txt`, async () => { lastBackup = Date.now(); await put('meta', { id: 'lastBackup', v: lastBackup }); render(); });
+}
+async function yukle(file) {
+  if (!file) return;
+  const bad = Object.assign(Error('yedek'), { userMsg: 'Bu dosya geçerli bir yedek değil' });
+  const blob = async u => (await fetch(u)).blob(); let n = 0, first = true, son = false;
+  const line = async s => {
+    if (!s.trim()) return; let x; try { x = JSON.parse(s); } catch { throw first ? bad : Object.assign(Error('yarım'), { userMsg: 'Yedek dosyası eksik ya da bozuk' }); }
+    if (first) { if (x.t !== 'kumas-talep-yedek') throw bad; first = false; return; }
+    if (x.t === 'photo') { if (!await get('photos', x.id)) await put('photos', { id: x.id, full: await blob(x.full), thumb: await blob(x.thumb) }); }
+    else if (x.t === 'meta') { const c = await get('meta', x.d.id); if (!c || c.v < x.d.v) await put('meta', x.d); }
+    else if (x.t === 'rec' || x.t === 'job') { const s = x.t === 'rec' ? 'records' : 'jobs', c = await get(s, x.d.id); if (!c || c.updatedAt < x.d.updatedAt) { await put(s, x.d); n++; } }
+    else if (x.t === 'son') son = true;
+  };
+  const dec = new TextDecoder(); let buf = '';
+  try {
+    for (let o = 0; o < file.size; o += 4194304) {
+      buf += dec.decode(await file.slice(o, o + 4194304).arrayBuffer(), { stream: true });
+      const l = buf.split('\n'); buf = l.pop(); for (const s of l) await line(s);
+    }
+    await line(buf); if (first) throw bad;
+  } finally { recs = await all('records'); jobs = await all('jobs'); }
+  render(); toast(son ? `${n} kayıt geri yüklendi` : `Dosya eksik görünüyor, ${n} kayıt yüklendi`);
+}
+
+/* ---------- Başlangıç ---------- */
+document.addEventListener('visibilitychange', () => { if (!document.hidden && dayShown !== today() && /^#?(yeni|isler)?$/.test(location.hash)) render(); });
+(async () => {
+  try {
+    db = await openDb(); [recs, jobs] = [await all('records'), await all('jobs')];
+    draft = (await get('meta', 'draft'))?.v || newDraft('talep'); draftIs = (await get('meta', 'draftIs'))?.v || { photos: [] };
+    lastBackup = (await get('meta', 'lastBackup'))?.v || 0; render(true); cleanOrphans().catch(console.error);
+  } catch (e) { console.error(e); app.innerHTML = '<h1>Uygulama açılamadı</h1><p>Tarayıcı bu sitede veri saklamaya izin vermiyor. Gizli sekmeyi kapatıp normal sekmede açın.</p>'; }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(console.error);
+})();
