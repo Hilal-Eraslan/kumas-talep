@@ -70,5 +70,6 @@ dialog::backdrop{background:#0009}dialog h2{margin:0 0 8px;font-size:19px}dialog
 .ted svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .ted .photos{margin:8px 0}.ted .photos button{width:68px;height:68px}
 .photos .kare{display:grid;place-content:center;justify-items:center;gap:2px;border:1px dashed var(--mut);border-radius:8px;font-size:12px;font-weight:600;color:var(--pri)}
-.ikili{display:flex;flex:none;border:1px solid var(--line);border-radius:8px;overflow:hidden}.ikili label{position:relative}.ikili input{position:absolute;opacity:0;pointer-events:none}
-.ikili span{display:block;padding:11px 10px;font-size:14px;line-height:22px;cursor:pointer}.ikili :checked+span{background:var(--soft);color:var(--pri);font-weight:650}.ikili :focus-visible+span{outline:2px solid var(--pri);outline-offset:-2px}
+.ikili{display:flex;margin-bottom:8px;border:1px solid var(--line);border-radius:8px;overflow:hidden}.ikili label{position:relative;flex:1 1 auto;text-align:center}.ikili input{position:absolute;opacity:0;pointer-events:none}
+.ikili span{display:block;padding:11px 4px;white-space:nowrap;font-size:14px;line-height:22px;cursor:pointer}.ikili :checked+span{background:var(--soft);color:var(--pri);font-weight:650}.ikili :focus-visible+span{outline:2px solid var(--pri);outline-offset:-2px}
+.ekle{display:flex;gap:8px;margin-bottom:20px}.ekle .btn{flex:1 1 auto;padding:10px 4px;font-size:clamp(12.5px,3.9vw,16px);white-space:nowrap;color:var(--pri)}

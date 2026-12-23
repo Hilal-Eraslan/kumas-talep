@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '9'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '10'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -174,12 +174,13 @@ function vListe() {
   <p class="mut" id="say" style="margin:12px 0 0"></p><div class="cards" id="cards" style="margin-top:8px"></div>`;
 }
 const ikon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const CINS = ['Kartela', 'Metraj', 'Numune topu'];
 const tedarikciKart = (r, g) => `<section class="card ted" data-scope="get:${r.id}:${g.id}">
   <div class="ust"><input data-f="tedarikci" value="${h(g.tedarikci)}" placeholder="Tedarikçi ismi" aria-label="Tedarikçi ismi" autocomplete="off" list="dl-tedarikci"><button class="btn del" data-delget="${g.id}" aria-label="Tedarikçiyi sil">${ikon('<path d="M6 6l12 12M18 6L6 18"/>')}</button></div>
   <div class="photos">${g.photos.map((i, n) => `<button type="button" data-view="${i}" aria-label="${n + 1}. görseli büyüt">${thumb(i)}</button>`).join('')}
   <button type="button" class="kare" data-pick="cam">${ikon('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>')}Çek</button><button type="button" class="kare" data-pick="gal">${ikon('<path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5"/>')}Galeri</button></div>
-  <div class="ust"><div class="ikili" role="radiogroup" aria-label="Ne getirdim?">${['Kartela', 'Kumaş'].map(v => `<label><input type="radio" name="${g.id}" data-f="cins" value="${v}" ${g.cins === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div>
-  <input data-f="aciklama" value="${h(g.aciklama)}" placeholder="Not" aria-label="Not" autocomplete="off"></div></section>`;
+  <div class="ikili" role="radiogroup" aria-label="Ne getirdim?">${[...CINS, ...(g.cins && !CINS.includes(g.cins) ? [g.cins] : [])].map(v => `<label><input type="radio" name="${g.id}" data-f="cins" value="${v}" ${g.cins === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div>
+  <input data-f="aciklama" value="${h(g.aciklama)}" placeholder="Not" aria-label="Not" autocomplete="off"></section>`;
 const tedAd = r => r.kind === 'talep' ? [...new Set(r.getirilen.map(g => g.tedarikci.trim()).filter(Boolean))].join(', ') : r.tedarikci;
 // eski sürümde talebin sonuna yazılan tedarikçiyi getirilenler listesine taşır
 async function eskiTedarikci() {
@@ -193,7 +194,7 @@ function vKayit(r) {
   <div data-scope="rec:${r.id}">${photos(r.photos, t ? 'Talep edilen kumaş' : 'Kumaş görseli')}
   ${t ? quick(r) + '<h2>Talep bilgileri</h2>' + talepFields(r, 'r') : sunumFields(r, 'r')}</div>
   ${t ? `<h2>Getirdiğim kumaş ve kartelalar</h2><div class="cards" style="margin-top:0">${r.getirilen.map(g => tedarikciKart(r, g)).join('')}</div>
-  <button class="btn full" data-addget style="margin:10px 0 20px">+ Tedarikçi ekle</button>` : ''}
+  <p class="mut" style="margin:12px 0 6px">Yeni eklemek için ne getirdiğinizi seçin:</p><div class="ekle">${CINS.map(c => `<button class="btn" data-addget="${c}">+ ${c}</button>`).join('')}</div>` : ''}
   <div data-scope="rec:${r.id}">${t ? aciklama(r) : sonFields(r)}</div>
   <p class="mut">Değişiklikler yazdıkça kaydedilir.</p><button class="btn del full" data-delrec="${r.id}">Kaydı sil</button>`;
 }
@@ -350,7 +351,7 @@ app.addEventListener('click', async e => {
   }
   else if (d.view) view(d.view, resolve(b));
   else if ('geri' in d) { if (depth) history.back(); else location.hash = location.hash.startsWith('#i') ? '#isler' : '#liste'; }
-  else if ('addget' in d) { const r = recs.find(x => x.id === recId); r.getirilen.push({ id: uid(), cins: r.tip === 'Kartela' ? 'Kartela' : 'Kumaş', tedarikci: '', aciklama: '', date: today(), photos: [] }); await saveRec(r); render(); const k = app.querySelector('.ted:last-child'); k.scrollIntoView({ block: 'center' }); k.querySelector('input').focus({ preventScroll: true }); }
+  else if (d.addget) { const r = recs.find(x => x.id === recId); r.getirilen.push({ id: uid(), cins: d.addget, tedarikci: '', aciklama: '', date: today(), photos: [] }); await saveRec(r); render(); const k = app.querySelector('.ted:last-child'); k.scrollIntoView({ block: 'center' }); k.querySelector('input').focus({ preventScroll: true }); }
   else if (d.delget) { const r = recs.find(x => x.id === recId), g = r.getirilen.find(x => x.id === d.delget); if (!(g.tedarikci || g.aciklama || g.photos.length) || await ask(`${g.tedarikci || 'Bu tedarikçi'} silinsin mi?`, 'Bilgileri ve görselleri kalıcı olarak silinir.')) { r.getirilen = r.getirilen.filter(x => x !== g); await saveRec(r); await dropPhotos(g.photos); render(); } }
   else if (d.delrec) { const r = recs.find(x => x.id === d.delrec); if (await ask(`${r.code} silinsin mi?`, 'Kayıt ve tüm görselleri kalıcı olarak silinir.')) { await del('records', r.id); recs = recs.filter(x => x !== r); await dropPhotos(recPhotos(r)); if (recId) location.replace('#liste'); else render(); toast('Kayıt silindi'); } }
   else if ('deljob' in d) { const j = jobs.find(x => x.id === recId); if (await ask('Bu iyi iş silinsin mi?', 'Kayıt ve görselleri kalıcı olarak silinir.')) { await del('jobs', j.id); jobs = jobs.filter(x => x !== j); await dropPhotos(j.photos); location.replace('#isler'); toast('Kayıt silindi'); } }
