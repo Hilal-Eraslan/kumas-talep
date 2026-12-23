@@ -95,3 +95,5 @@ dialog::backdrop{background:#0009}dialog h2{margin:0 0 8px;font-size:19px}dialog
 .detay .serit{height:112px}
 .kayit{position:relative}.yan{position:static}.yan .st{position:absolute;top:10px;right:10px}.yan button{position:absolute;right:2px;bottom:4px;margin:0}
 .kayit b,.kayit small{padding-right:34px}.liste .btn.tumu{padding-inline:12px}
+.altbar{position:sticky;bottom:calc(57px + env(safe-area-inset-bottom));display:flex;gap:10px;margin:0 -16px;padding:10px 16px;background:var(--bg);border-top:1px solid var(--line);z-index:4}.altbar .btn{flex:1}.altbar .pri{flex:2}
+.detay{padding-bottom:calc(57px + env(safe-area-inset-bottom))}body:has(.detay) #toast{bottom:calc(140px + env(safe-area-inset-bottom))}

@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '16'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '17'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -205,7 +205,7 @@ function vKayit(r) {
   ${t ? `<h2>Getirdiğim kumaş ve kartelalar</h2><div class="cards" style="margin-top:0">${r.getirilen.map(g => tedarikciKart(r, g)).join('')}</div>
   <button class="btn full" data-addget style="margin:10px 0 20px">+ Tedarikçi ekle</button>` : ''}
   <div data-scope="rec:${r.id}">${t ? aciklama(r) : sonFields(r)}</div>
-  <p class="mut">Değişiklikler yazdıkça kaydedilir.</p><button class="btn del full" data-delrec="${r.id}">Kaydı sil</button>`;
+  <div class="altbar"><button class="btn del" data-delrec="${r.id}">Kaydı sil</button><button class="btn pri" data-okrec>Kaydet</button></div>`;
 }
 const isFields = o => text(o, 'detay', 'Aksiyon Detay', { area: 1 }) + photos(o.photos, 'Görsel ekle');
 // ay: '2026-12' tek ay, '2026' o yılın tüm ayları, '' tüm kayıtlar
@@ -363,6 +363,10 @@ app.addEventListener('click', async e => {
   else if ('addget' in d) { const r = recs.find(x => x.id === recId); if (getDolu(r.getirilen.at(-1))) r.getirilen.push(yeniGet(r)); await saveRec(r); render(); const k = app.querySelector('.ted:last-child'); k.scrollIntoView({ block: 'center' }); k.querySelector('input').focus({ preventScroll: true }); }
   else if (d.delget) { const r = recs.find(x => x.id === recId), g = r.getirilen.find(x => x.id === d.delget); if (!(g.tedarikci || g.aciklama || g.photos.length) || await ask(`${g.tedarikci || 'Bu tedarikçi'} silinsin mi?`, 'Bilgileri ve görselleri kalıcı olarak silinir.')) { r.getirilen = r.getirilen.filter(x => x !== g); await saveRec(r); await dropPhotos(g.photos); render(); } }
   else if (d.delrec) { const r = recs.find(x => x.id === d.delrec); if (await ask(`${r.code} silinsin mi?`, 'Kayıt ve tüm görselleri kalıcı olarak silinir.')) { await del('records', r.id); recs = recs.filter(x => x !== r); await dropPhotos(recPhotos(r)); if (recId) location.replace('#liste'); else render(); toast('Kayıt silindi'); } }
+  else if ('okrec' in d) {
+    await saveRec(recs.find(x => x.id === recId));
+    if (depth) history.back(); else location.hash = '#liste'; toast('Kaydedildi');
+  }
   else if ('deljob' in d) { const j = jobs.find(x => x.id === recId); if (await ask('Bu iyi iş silinsin mi?', 'Kayıt ve görselleri kalıcı olarak silinir.')) { await del('jobs', j.id); jobs = jobs.filter(x => x !== j); await dropPhotos(j.photos); location.replace('#isler'); toast('Kayıt silindi'); } }
   else if (b.id === 'istumu') { ay = ''; render(); }
   else if (b.id === 'ltumu') { L.ay = ''; render(); }
