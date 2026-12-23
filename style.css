@@ -63,3 +63,5 @@ dialog::backdrop{background:#0009}dialog h2{margin:0 0 8px;font-size:19px}dialog
 #toast{position:fixed;width:max-content;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:calc(100vw - 32px);z-index:9}
 #toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.btn.tumu{flex:0 0 auto;align-self:flex-end;margin-bottom:14px}.btn.tumu[aria-pressed=true]{background:var(--soft);border-color:var(--pri);color:var(--pri)}
+.row:has(.tumu)>.f{flex-basis:90px}

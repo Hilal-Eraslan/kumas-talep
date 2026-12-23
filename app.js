@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '2'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '3'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -35,7 +35,7 @@ const saveRec = r => { r.updatedAt = Date.now(); return put('records', r); };
 const saveJob = j => { j.updatedAt = Date.now(); return put('jobs', j); };
 const saveDraft = () => put('meta', { id: 'draft', v: draft });
 const saveDraftIs = () => put('meta', { id: 'draftIs', v: draftIs });
-const newItem = () => ({ id: uid(), baslik: '', detay: '', photos: [] });
+const newItem = () => ({ id: uid(), detay: '', photos: [] });
 const newDraftIs = () => ({ items: [newItem()] });
 const newDraft = kind => ({ kind, photos: [], kaynak: 'Rakip marka' });
 
@@ -184,30 +184,34 @@ function vKayit(r) {
   <div data-scope="rec:${r.id}">${sonFields(r)}</div>
   <p class="mut">Değişiklikler yazdıkça kaydedilir.</p><button class="btn del full" data-delrec>Kaydı sil</button>`;
 }
-const isFields = o => text(o, 'baslik', 'Ne yaptım?', { ph: 'Kısa başlık' }) + text(o, 'detay', 'Detay / sonuç', { area: 1, opt: 1 }) + photos(o.photos, 'Görsel <small>(isteğe bağlı)</small>');
-const ayIsler = () => jobs.filter(j => j.date.startsWith(ay)).sort((a, b) => b.date.slice(0, 7).localeCompare(a.date.slice(0, 7)) || a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
-const isDate = () => draftIs.date || (!ay || ay === today().slice(0, 7) ? today() : ay + '-01');
-const dolu = i => i.baslik.trim() || i.detay.trim() || i.photos.length;
-function aylar() { // son 12 ay + kaydı olan tüm aylar
-  const [y, m] = today().split('-').map(Number), s = new Set(jobs.map(j => j.date.slice(0, 7)));
-  for (let i = 0; i < 12; i++) { const d = new Date(y, m - 1 - i, 1); s.add(`${d.getFullYear()}-${p2(d.getMonth() + 1)}`); }
-  if (ay) s.add(ay); return [...s].sort().reverse();
+const isFields = o => text(o, 'detay', 'Aksiyon Detay', { area: 1 }) + photos(o.photos, 'Görsel ekle');
+// ay: '2026-12' tek ay, '2026' o yılın tüm ayları, '' tüm kayıtlar
+const tekAy = () => ay.length === 7, donem = () => tekAy() ? ayAd(ay) : ay ? `${ay} tüm aylar` : 'Tümü';
+const ayIsler = () => jobs.filter(j => j.date.startsWith(ay)).sort((a, b) => a.date.slice(0, 7).localeCompare(b.date.slice(0, 7)) || a.createdAt - b.createdAt);
+const ayTarih = m => m === today().slice(0, 7) ? today() : m + '-01';
+const dolu = i => i.detay.trim() || i.photos.length;
+function yilAy(v, pre, hepsi) {
+  const y = +today().slice(0, 4), ys = new Set([...jobs.map(j => j.date.slice(0, 4)), v.slice(0, 4)].filter(Boolean));
+  for (let i = y - 5; i <= y + 1; i++) ys.add(String(i));
+  return `<div class="row"><label class="f"><span>Yıl</span><select id="${pre}yil">${v ? '' : '<option value="" selected>Tüm yıllar</option>'}${[...ys].sort().reverse().map(a => `<option ${a === v.slice(0, 4) ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
+  <label class="f"><span>Ay</span><select id="${pre}ay">${hepsi ? '<option value="">Tüm aylar</option>' : ''}${AYLAR.map((a, i) => `<option value="${p2(i + 1)}" ${p2(i + 1) === v.slice(5, 7) ? 'selected' : ''}>${a}</option>`).join('')}</select></label>${hepsi ? `<button type="button" class="btn tumu" id="tumu" aria-pressed="${!v}">Tümü</button>` : ''}</div>`;
 }
-const isCard = j => `<article class="card job"><div class="head" style="margin:0 0 4px"><span class="mut">${trDate(j.date)}</span><a class="btn" href="#i/${j.id}">Düzenle</a></div><b>${h(j.baslik)}</b>${j.detay ? `<p>${h(j.detay)}</p>` : ''}${j.photos.length ? `<div class="photos" style="margin:10px 0 0">${j.photos.map((i, n) => `<button type="button" data-look="${i}" aria-label="${n + 1}. görseli büyüt">${thumb(i)}</button>`).join('')}</div>` : ''}</article>`;
+// eski sürümdeki "Ne yaptım" başlığını Aksiyon Detay'ın başına taşır
+function birlestir(o) { if (!('baslik' in o)) return false; o.detay = [o.baslik, o.detay].map(x => (x || '').trim()).filter(Boolean).join('\n'); delete o.baslik; return true; }
+async function eskiIsler() { const d = jobs.filter(birlestir); if (d.length) await write('jobs', st => d.forEach(j => st.put(j))); }
+const isCard = j => `<article class="card job"><div class="head" style="margin:0 0 4px"><span class="mut">${ayAd(j.date)}</span><a class="btn" href="#i/${j.id}">Düzenle</a></div><p>${h(j.detay)}</p>${j.photos.length ? `<div class="photos" style="margin:10px 0 0">${j.photos.map((i, n) => `<button type="button" data-look="${i}" aria-label="${n + 1}. görseli büyüt">${thumb(i)}</button>`).join('')}</div>` : ''}</article>`;
 function vIsler() {
-  const x = ayIsler(), n = draftIs.items.length; dayShown = today(); let last = '';
-  return `<h1>İyi iş örnekleri</h1>
-  <label class="f"><span>Ay</span><select id="isay"><option value="">Tüm aylar</option>${aylar().map(a => `<option value="${a}" ${a === ay ? 'selected' : ''}>${ayAd(a)}</option>`).join('')}</select></label>
-  <h2>Yeni iyi iş ekle</h2>
-  <form id="isform" novalidate><div data-scope="draftIs">${date(isDate(), 'date', 'Tarih <small>(hangi aya yazılacağını belirler)</small>')}</div>
+  const x = ayIsler(), n = draftIs.items.length; dayShown = today();
+  return `<h1>İyi iş örnekleri</h1>${yilAy(ay, 'is', 1)}
+  ${tekAy() ? `<h2 style="margin-top:8px">Yeni iyi iş ekle</h2><form id="isform" novalidate>
   <div class="cards">${draftIs.items.map((o, i) => `<section class="card" data-scope="madde:${o.id}"><div class="head"><b>${i + 1}. madde</b>${n > 1 ? `<button type="button" class="btn del" data-delmadde="${o.id}">Sil</button>` : ''}</div>${isFields(o)}</section>`).join('')}</div>
   <button type="button" class="btn full" data-addmadde style="margin:12px 0">Madde ekle</button>
-  <div id="hata" class="err" style="margin:0 0 10px" role="alert"></div><button class="btn pri full">Kaydet</button></form>
-  <h2>${ay ? ayAd(ay) : 'Tüm aylar'}: ${x.length} kayıt</h2>
+  <div id="hata" class="err" style="margin:0 0 10px" role="alert"></div><button class="btn pri full">${ayAd(ay)} ayına kaydet</button></form>` : '<p class="mut">Yeni madde eklemek için yıl ve ay seçin.</p>'}
+  <h2>${donem()}: ${x.length} kayıt</h2>
   <div class="row"><button class="btn" id="kopya" ${x.length ? '' : 'disabled'}>Özeti kopyala</button><button class="btn" id="isxls" ${x.length ? '' : 'disabled'}>Excel'e aktar</button></div>
-  <div class="cards">${x.map(j => { const a = j.date.slice(0, 7), b = !ay && a !== last ? `<b>${ayAd(a)}</b>` : ''; last = a; return b + isCard(j); }).join('') || '<p class="empty">Bu ay için kayıt yok.</p>'}</div>`;
+  <div class="cards">${x.map(isCard).join('') || '<p class="empty">Bu dönem için kayıt yok.</p>'}</div>`;
 }
-const vIs = j => `<div class="head"><button class="btn" data-geri>Geri</button></div><h1>İyi işi düzenle</h1><div data-scope="job:${j.id}">${date(j.date, 'date', 'Tarih')}${isFields(j)}</div><button class="btn pri full" data-okjob>Kaydet</button><button class="btn del full" data-deljob style="margin-top:10px">Kaydı sil</button>`;
+const vIs = j => `<div class="head"><button class="btn" data-geri>Geri</button></div><h1>İyi işi düzenle</h1>${yilAy(j.date, 'j', 0)}<div data-scope="job:${j.id}">${isFields(j)}</div><button class="btn pri full" data-okjob>Kaydet</button><button class="btn del full" data-deljob style="margin-top:10px">Kaydı sil</button>`;
 const vVeri = () => `<h1>Yedek ve aktarım</h1>
   <p>Kayıtlar ve görseller yalnızca bu telefonda durur. Telefon değişirse ya da tarayıcı verileri silinirse yedek dosyasından geri yüklenir.</p>
   <p class="mut">${recs.length} kumaş kaydı, ${jobs.length} iyi iş. ${lastBackup ? `Son yedek: ${new Date(lastBackup).toLocaleDateString('tr-TR')}` : 'Henüz yedek alınmadı.'}</p>
@@ -258,16 +262,17 @@ app.addEventListener('input', e => {
   if (t.id === 'kod') { $('#kodErr').textContent = ''; return; }
   const f = t.dataset.f, x = f && resolve(t); if (!x) return;
   if (f === 'date' && !t.value) return; // ana tarih boş bırakılamaz
-  if (f === 'baslik' && !t.value.trim() && x.job) return;
+  if (f === 'detay' && !t.value.trim() && x.job) return;
   x.o[f] = t.value; t.classList.remove('bad'); x.save();
   if (f === 'durum') t.dataset.s = t.value;
   if (f === 'kaynak') render();
 });
 app.addEventListener('change', e => {
   const t = e.target;
-  if (t.id === 'isay') { ay = t.value; return render(); }
+  if (t.id === 'isyil' || t.id === 'isay') { const m = $('#isay').value, y = $('#isyil').value || (m && today().slice(0, 4)); ay = y + (m && '-' + m); return render(); }
+  if (t.id === 'jyil' || t.id === 'jay') { const j = jobs.find(x => x.id === location.hash.split('/')[1]), m = $('#jyil').value + '-' + $('#jay').value; if (!j.date.startsWith(m)) { j.date = ayTarih(m); saveJob(j); } return; }
   if (t.id === 'ayf') { L.ay = t.value; return listBody(); }
-  if (t.dataset.f === 'date' && !t.value) { t.value = resolve(t).o.date || (resolve(t).o === draftIs ? isDate() : today()); toast('Tarih boş bırakılamaz'); }
+  if (t.dataset.f === 'date' && !t.value) { t.value = resolve(t).o.date || today(); toast('Tarih boş bırakılamaz'); }
   if (t.dataset.f === 'durum' || t.dataset.f === 'karsilanma') toast('Kaydedildi');
 });
 function pick(cam, done) {
@@ -299,16 +304,16 @@ app.addEventListener('submit', async e => {
   } catch (err) { btn.disabled = false; toast('Kaydedilemedi, tekrar deneyin'); console.error(err); }
 });
 async function isKaydet(f, btn) {
-  const list = draftIs.items.filter(dolu), eksik = list.length ? list.find(i => !i.baslik.trim()) : draftIs.items[0];
+  const list = draftIs.items.filter(dolu), eksik = list.length ? list.find(i => !i.detay.trim()) : draftIs.items[0];
   if (eksik) {
-    $('#hata').textContent = `${draftIs.items.indexOf(eksik) + 1}. madde için "Ne yaptım?" alanını doldurun.`;
-    const i = f.querySelector(`[data-scope="madde:${eksik.id}"] [data-f=baslik]`); i.classList.add('bad'); i.focus(); return;
+    $('#hata').textContent = `${draftIs.items.indexOf(eksik) + 1}. madde için Aksiyon Detay alanını doldurun.`;
+    const i = f.querySelector(`[data-scope="madde:${eksik.id}"] [data-f=detay]`); i.classList.add('bad'); i.focus(); return;
   }
-  btn.disabled = true; const now = Date.now(), date = isDate();
-  const yeni = list.map((i, n) => ({ id: i.id, createdAt: now + n, updatedAt: now, baslik: i.baslik.trim(), detay: i.detay, date, photos: i.photos }));
+  btn.disabled = true; const now = Date.now(), date = ayTarih(ay);
+  const yeni = list.map((i, n) => ({ id: i.id, createdAt: now + n, updatedAt: now, detay: i.detay.trim(), date, photos: i.photos }));
   try {
     await write('jobs', st => yeni.forEach(j => st.put(j)));
-    jobs.push(...yeni); draftIs = newDraftIs(); if (ay) ay = date.slice(0, 7);
+    jobs.push(...yeni); draftIs = newDraftIs();
     await saveDraftIs(); render(); toast(`${yeni.length} madde ${ayAd(date.slice(0, 7))} ayına kaydedildi`); navigator.storage?.persist?.();
   } catch (err) { btn.disabled = false; console.error(err); }
 }
@@ -339,20 +344,21 @@ app.addEventListener('click', async e => {
   else if (d.delget) { const r = recs.find(x => x.id === recId), g = r.getirilen.find(x => x.id === d.delget); if (await ask('Bu getirilen silinsin mi?', 'Bilgileri ve görselleri kalıcı olarak silinir.')) { r.getirilen = r.getirilen.filter(x => x !== g); await saveRec(r); await dropPhotos(g.photos); render(); } }
   else if ('delrec' in d) { const r = recs.find(x => x.id === recId); if (await ask(`${r.code} silinsin mi?`, 'Kayıt ve tüm görselleri kalıcı olarak silinir.')) { await del('records', r.id); recs = recs.filter(x => x !== r); await dropPhotos(recPhotos(r)); location.replace('#liste'); toast('Kayıt silindi'); } }
   else if ('deljob' in d) { const j = jobs.find(x => x.id === recId); if (await ask('Bu iyi iş silinsin mi?', 'Kayıt ve görselleri kalıcı olarak silinir.')) { await del('jobs', j.id); jobs = jobs.filter(x => x !== j); await dropPhotos(j.photos); location.replace('#isler'); toast('Kayıt silindi'); } }
+  else if (b.id === 'tumu') { ay = ''; render(); }
   else if (d.look) view(d.look);
-  else if ('addmadde' in d) { const i = newItem(); draftIs.items.push(i); await saveDraftIs(); render(); const s = app.querySelector(`[data-scope="madde:${i.id}"]`); s.scrollIntoView({ block: 'start' }); s.querySelector('input').focus({ preventScroll: true }); }
+  else if ('addmadde' in d) { const i = newItem(); draftIs.items.push(i); await saveDraftIs(); render(); const s = app.querySelector(`[data-scope="madde:${i.id}"]`); s.scrollIntoView({ block: 'start' }); s.querySelector('textarea').focus({ preventScroll: true }); }
   else if (d.delmadde) { const i = draftIs.items.find(x => x.id === d.delmadde); if (dolu(i) && !await ask('Bu madde silinsin mi?', 'Yazdıklarınız ve görselleri silinir.')) return; draftIs.items = draftIs.items.filter(x => x !== i); await saveDraftIs(); await dropPhotos(i.photos); render(); }
   else if ('okjob' in d) {
-    const j = jobs.find(x => x.id === recId), i = app.querySelector('[data-f=baslik]');
-    if (!i.value.trim()) { i.classList.add('bad'); i.focus(); return toast('"Ne yaptım?" boş bırakılamaz'); }
-    await saveJob(j); if (ay) ay = j.date.slice(0, 7); if (depth) history.back(); else location.hash = '#isler'; toast('Kaydedildi');
+    const j = jobs.find(x => x.id === recId), i = app.querySelector('[data-f=detay]');
+    if (!i.value.trim()) { i.classList.add('bad'); i.focus(); return toast('Aksiyon Detay boş bırakılamaz'); }
+    await saveJob(j); ay = j.date.slice(0, ay.length); if (depth) history.back(); else location.hash = '#isler'; toast('Kaydedildi');
   }
   else if (b.id === 'kopya') {
-    const s = `${ay ? ayAd(ay) : 'Tüm aylar'}: İyi iş örnekleri\n\n${ayIsler().map((j, i) => `${i + 1}. ${j.baslik} (${trDate(j.date)})${j.detay ? '\n' + j.detay : ''}`).join('\n\n')}`;
+    const s = `${donem()}: İyi iş örnekleri\n\n${ayIsler().map((j, i) => `${i + 1}. ${tekAy() ? '' : `(${ayAd(j.date)}) `}${j.detay}`).join('\n\n')}`;
     try { await navigator.clipboard.writeText(s); toast('Özet kopyalandı'); } catch { dialog(`<h2>Özet</h2><textarea style="height:50vh" readonly>${h(s)}</textarea>`); }
   }
   else if (b.id === 'xls') { const x = filtered(); busy(b, () => excel(L.kind === 'talep' ? { talep: x } : { sunum: x }, L.kind === 'talep' ? 'kumas-talepleri' : 'sundugum-kumaslar')); }
-  else if (b.id === 'isxls') busy(b, () => excel({ is: ayIsler() }, ay ? `iyi-isler-${ay}` : 'iyi-isler-tum-aylar'));
+  else if (b.id === 'isxls') busy(b, () => excel({ is: ayIsler() }, ay ? `iyi-isler-${ay}` : 'iyi-isler-tumu'));
   else if (b.id === 'xlsall') { const s = (a, c) => a.date.localeCompare(c.date) || a.createdAt - c.createdAt; busy(b, () => excel({ talep: recs.filter(r => r.kind === 'talep').sort(s), sunum: recs.filter(r => r.kind === 'sunum').sort(s), is: [...jobs].sort(s) }, 'kumas-tum-kayitlar')); }
   else if (b.id === 'yedek') busy(b, yedek);
   else if (b.id === 'yukle') { const i = document.createElement('input'); i.type = 'file'; i.style.display = 'none'; document.body.append(i); i.onchange = () => { busy(b, () => yukle(i.files[0])); i.remove(); }; i.click(); }
@@ -408,7 +414,7 @@ async function excel(data, name) {
     if (g.length) await sheet('Getirilenler', [['Talep Kodu', 12, x => x.r.code], ['Sıra', 7, x => x.i], ['Marka', 18, x => x.r.marka], ['Talep Eden', 20, x => x.r.talepEden], ['Cinsi', 11, x => x.cins], ['Tedarikçi', 22, x => x.tedarikci], ['Geliş Tarihi', 13, x => xd(x.date)], ['Açıklama', 36, x => x.aciklama]], g);
   }
   if (S?.length) await sheet('Benim Sunduklarım', [['Kod', 10, r => r.code], ['Tarih', 13, r => xd(r.date)], ['Kaynak', 14, r => r.kaynak], ['Rakip Marka / Yer', 22, r => r.rakip], ['Sunulan Marka / Ekip', 22, r => r.marka], ['Tedarikçi', 22, r => r.tedarikci], ['Açıklama', 36, r => r.aciklama]], S);
-  if (I?.length) await sheet('İyi İş Örnekleri', [['Ay', 15, j => ayAd(j.date.slice(0, 7))], ['Tarih', 13, j => xd(j.date)], ['Ne Yaptım', 36, j => j.baslik], ['Detay / Sonuç', 55, j => j.detay]], I);
+  if (I?.length) await sheet('İyi İş Örnekleri', [['Yıl', 8, j => +j.date.slice(0, 4)], ['Ay', 12, j => AYLAR[+j.date.slice(5, 7) - 1]], ['Aksiyon Detay', 80, j => j.detay]], I);
   giveFile(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${name}${/\d$/.test(name) ? '' : '-' + today()}.xlsx`);
 }
 
@@ -441,7 +447,7 @@ async function yukle(file) {
       const l = buf.split('\n'); buf = l.pop(); for (const s of l) await line(s);
     }
     await line(buf); if (first) throw bad;
-  } finally { recs = await all('records'); jobs = await all('jobs'); }
+  } finally { recs = await all('records'); jobs = await all('jobs'); await eskiIsler(); }
   render(); toast(son ? `${n} kayıt geri yüklendi` : `Dosya eksik görünüyor, ${n} kayıt yüklendi`);
 }
 
@@ -461,7 +467,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && da
   try {
     db = await openDb(); [recs, jobs] = [await all('records'), await all('jobs')];
     draft = (await get('meta', 'draft'))?.v || newDraft('talep'); draftIs = (await get('meta', 'draftIs'))?.v || newDraftIs();
-    if (!draftIs.items) draftIs = { date: draftIs.date, items: [{ ...newItem(), baslik: draftIs.baslik || '', detay: draftIs.detay || '', photos: draftIs.photos || [] }] }; // eski sürümden kalan taslak
+    if (!draftIs.items) draftIs = { date: draftIs.date, items: [{ ...newItem(), baslik: draftIs.baslik, detay: draftIs.detay || '', photos: draftIs.photos || [] }] }; // eski sürümden kalan taslak
+    draftIs.items.forEach(birlestir); await eskiIsler();
     lastBackup = (await get('meta', 'lastBackup'))?.v || 0; render(true); guncelle(); cleanOrphans().catch(console.error);
   } catch (e) { console.error(e); app.innerHTML = '<h1>Uygulama açılamadı</h1><p>Tarayıcı bu sitede veri saklamaya izin vermiyor. Gizli sekmeyi kapatıp normal sekmede açın.</p>'; }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(console.error);
