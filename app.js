@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '6'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '7'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -128,7 +128,8 @@ function sunumFields(o, scope) {
   ${o.kaynak === 'Rakip marka' ? text(o, 'rakip', 'Rakip marka adı', { list: 'rakip' }) : text(o, 'rakip', 'Yer / firma', { opt: 1 })}
   ${text(o, 'marka', 'Sunduğum marka / ekip', { list: 'marka', opt: 1 })}${date(o.date || today(), 'date', 'Tarih')}`;
 }
-const sonFields = o => text(o, 'tedarikci', 'Tedarikçi ismi', { list: 'tedarikci', opt: 1 }) + text(o, 'aciklama', 'Açıklama', { area: 1, opt: 1 });
+const aciklama = o => text(o, 'aciklama', 'Açıklama', { area: 1, opt: 1 });
+const sonFields = o => text(o, 'tedarikci', 'Tedarikçi ismi', { list: 'tedarikci', opt: 1 }) + aciklama(o);
 
 /* ---------- Ekranlar ---------- */
 let L = { kind: 'talep', q: '', durum: '', ay: '' }, ay = today().slice(0, 7), dayShown = today();
@@ -138,7 +139,7 @@ function vYeni() {
   return `<h1>Yeni kayıt</h1>
   <div class="seg"><button data-kind="talep" aria-pressed="${t}">Gelen talep</button><button data-kind="sunum" aria-pressed="${!t}">Benim sunduğum</button></div>
   <form id="yeni" data-scope="draft" novalidate>${photos(d.photos, 'Kumaş görseli')}
-  ${t ? talepFields(d, 'd') : sunumFields(d, 'd')}${sonFields(d)}
+  ${t ? talepFields(d, 'd') : sunumFields(d, 'd')}${aciklama(d)}
   <div id="hata" class="err" role="alert"></div>
   <button class="btn pri full">Kaydet ve kod oluştur</button></form>`;
 }
@@ -162,14 +163,13 @@ function listBody() {
   hydrate();
 }
 function vListe() {
-  const t = L.kind === 'talep', mine = recs.filter(r => r.kind === L.kind), aylar = [...new Set(mine.map(r => r.date.slice(0, 7)))].sort().reverse();
-  if (L.ay && !aylar.includes(L.ay)) L.ay = '';
+  const t = L.kind === 'talep';
   const since = lastBackup || Math.min(...recs.map(r => r.createdAt));
   return `${recs.length && Date.now() - since > 14 * 864e5 ? '<p class="note">Son yedeğin üzerinden 14 günden fazla geçti. <a href="#veri">Yedek al</a></p>' : ''}
   <div class="head"><h1>Kayıtlar</h1><button class="btn" id="xls">Excel'e aktar</button></div>
   <div class="seg"><button data-lkind="talep" aria-pressed="${t}">Talepler</button><button data-lkind="sunum" aria-pressed="${!t}">Benim sunduklarım</button></div>
-  <div class="row"><input id="ara" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" aria-label="Ara" placeholder="Kumaş kodu, marka, kişi, tedarikçi" value="${h(L.q)}" style="flex:1 1 100%">
-  <select id="ayf" aria-label="Ay"><option value="">Tüm aylar</option>${aylar.map(a => `<option value="${a}" ${a === L.ay ? 'selected' : ''}>${ayAd(a)}</option>`).join('')}</select></div>
+  <input id="ara" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" aria-label="Ara" placeholder="Kumaş kodu, marka, kişi, tedarikçi" value="${h(L.q)}" style="margin-bottom:12px">
+  ${yilAy(L.ay, 'l', 1)}
   ${t ? `<div class="chips tek">${[['', 'Tümü'], ...Object.entries(DURUM)].map(([k, v]) => `<button data-durum="${k}" aria-pressed="${L.durum === k}">${v}</button>`).join('')}</div>` : ''}
   <p class="mut" id="say" style="margin:12px 0 0"></p><div class="cards" id="cards" style="margin-top:8px"></div>`;
 }
@@ -192,10 +192,10 @@ const ayIsler = () => jobs.filter(j => j.date.startsWith(ay)).sort((a, b) => a.d
 const ayTarih = m => m === today().slice(0, 7) ? today() : m + '-01';
 const dolu = i => i.detay.trim() || i.photos.length;
 function yilAy(v, pre, hepsi) {
-  const y = +today().slice(0, 4), ys = new Set([...jobs.map(j => j.date.slice(0, 4)), v.slice(0, 4)].filter(Boolean));
+  const y = +today().slice(0, 4), ys = new Set([...jobs.map(j => j.date.slice(0, 4)), ...recs.map(r => r.date.slice(0, 4)), v.slice(0, 4)].filter(Boolean));
   for (let i = y - 5; i <= y + 1; i++) ys.add(String(i));
   return `<div class="row"><label class="f"><span>Yıl</span><select id="${pre}yil">${v ? '' : '<option value="" selected>Tüm yıllar</option>'}${[...ys].sort().reverse().map(a => `<option ${a === v.slice(0, 4) ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
-  <label class="f"><span>Ay</span><select id="${pre}ay">${hepsi ? '<option value="">Tüm aylar</option>' : ''}${AYLAR.map((a, i) => `<option value="${p2(i + 1)}" ${p2(i + 1) === v.slice(5, 7) ? 'selected' : ''}>${a}</option>`).join('')}</select></label>${hepsi ? `<button type="button" class="btn tumu" id="tumu" aria-pressed="${!v}">Tümü</button>` : ''}</div>`;
+  <label class="f"><span>Ay</span><select id="${pre}ay">${hepsi ? '<option value="">Tüm aylar</option>' : ''}${AYLAR.map((a, i) => `<option value="${p2(i + 1)}" ${p2(i + 1) === v.slice(5, 7) ? 'selected' : ''}>${a}</option>`).join('')}</select></label>${hepsi ? `<button type="button" class="btn tumu" id="${pre}tumu" aria-pressed="${!v}">Tümü</button>` : ''}</div>`;
 }
 // eski sürümdeki "Ne yaptım" başlığını Aksiyon Detay'ın başına taşır
 function birlestir(o) { if (!('baslik' in o)) return false; o.detay = [o.baslik, o.detay].map(x => (x || '').trim()).filter(Boolean).join('\n'); delete o.baslik; return true; }
@@ -268,9 +268,11 @@ app.addEventListener('input', e => {
 });
 app.addEventListener('change', e => {
   const t = e.target;
-  if (t.id === 'isyil' || t.id === 'isay') { const m = $('#isay').value, y = $('#isyil').value || (m && today().slice(0, 4)); ay = y + (m && '-' + m); return render(); }
+  if (/^(is|l)(yil|ay)$/.test(t.id)) {
+    const p = t.id.startsWith('is') ? 'is' : 'l', m = $(`#${p}ay`).value, y = $(`#${p}yil`).value || (m && today().slice(0, 4)), v = y + (m && '-' + m);
+    if (p === 'is') ay = v; else L.ay = v; return render();
+  }
   if (t.id === 'jyil' || t.id === 'jay') { const j = jobs.find(x => x.id === location.hash.split('/')[1]), m = $('#jyil').value + '-' + $('#jay').value; if (!j.date.startsWith(m)) { j.date = ayTarih(m); saveJob(j); } return; }
-  if (t.id === 'ayf') { L.ay = t.value; return listBody(); }
   if (t.dataset.f === 'date' && !t.value) { t.value = resolve(t).o.date || today(); toast('Tarih boş bırakılamaz'); }
   if (t.dataset.f === 'durum' || t.dataset.f === 'karsilanma') toast('Kaydedildi');
 });
@@ -298,7 +300,7 @@ app.addEventListener('submit', async e => {
   }
   btn.disabled = true; const now = Date.now();
   try {
-    const r = { id: uid(), kind: o.kind, createdAt: now, updatedAt: now, date: o.date || today(), photos: o.photos, marka: (o.marka || '').trim(), tedarikci: (o.tedarikci || '').trim(), aciklama: o.aciklama || '' };
+    const r = { id: uid(), kind: o.kind, createdAt: now, updatedAt: now, date: o.date || today(), photos: o.photos, marka: (o.marka || '').trim(), tedarikci: '', aciklama: o.aciklama || '' };
     Object.assign(r, o.kind === 'talep' ? { talepEden: o.talepEden.trim(), tip: o.tip, durum: 'devam', karsilanma: '', getirilen: [] } : { kaynak: o.kaynak, rakip: (o.rakip || '').trim() });
     await addRecord(r); recs.push(r); draft = newDraft(o.kind); await saveDraft(); render(true);
     navigator.storage?.persist?.();
@@ -340,7 +342,8 @@ app.addEventListener('click', async e => {
   else if (d.delget) { const r = recs.find(x => x.id === recId), g = r.getirilen.find(x => x.id === d.delget); if (await ask('Bu getirilen silinsin mi?', 'Bilgileri ve görselleri kalıcı olarak silinir.')) { r.getirilen = r.getirilen.filter(x => x !== g); await saveRec(r); await dropPhotos(g.photos); render(); } }
   else if (d.delrec) { const r = recs.find(x => x.id === d.delrec); if (await ask(`${r.code} silinsin mi?`, 'Kayıt ve tüm görselleri kalıcı olarak silinir.')) { await del('records', r.id); recs = recs.filter(x => x !== r); await dropPhotos(recPhotos(r)); if (recId) location.replace('#liste'); else render(); toast('Kayıt silindi'); } }
   else if ('deljob' in d) { const j = jobs.find(x => x.id === recId); if (await ask('Bu iyi iş silinsin mi?', 'Kayıt ve görselleri kalıcı olarak silinir.')) { await del('jobs', j.id); jobs = jobs.filter(x => x !== j); await dropPhotos(j.photos); location.replace('#isler'); toast('Kayıt silindi'); } }
-  else if (b.id === 'tumu') { ay = ''; render(); }
+  else if (b.id === 'istumu') { ay = ''; render(); }
+  else if (b.id === 'ltumu') { L.ay = ''; render(); }
   else if (d.look) view(d.look);
   else if ('addmadde' in d) { const i = newItem(); draftIs.items.push(i); await saveDraftIs(); render(); const s = app.querySelector(`[data-scope="madde:${i.id}"]`); s.scrollIntoView({ block: 'start' }); s.querySelector('textarea').focus({ preventScroll: true }); }
   else if (d.delmadde) { const i = draftIs.items.find(x => x.id === d.delmadde); if (dolu(i) && !await ask('Bu aksiyon çıkarılsın mı?', 'Yazdıklarınız ve görselleri silinir.')) return; draftIs.items = draftIs.items.filter(x => x !== i); await saveDraftIs(); await dropPhotos(i.photos); render(); }
