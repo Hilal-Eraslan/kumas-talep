@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '14'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '15'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -135,7 +135,7 @@ const sonFields = o => text(o, 'tedarikci', 'Tedarikçi ismi', { list: 'tedarikc
 let L = { kind: 'talep', q: '', durum: '', ay: '' }, ay = today().slice(0, 7), dayShown = today();
 
 const CAM = '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', GAL = '<path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5"/>';
-const serit = ids => `<div class="f gorsel"><span>Kumaş görseli</span><div class="serit${ids.length ? ' var' : ''}">
+const serit = (ids, ad = 'Kumaş görseli') => `<div class="f gorsel"><span>${ad}</span><div class="serit${ids.length ? ' var' : ''}">
   <button type="button" data-pick="cam">${ikon(CAM)}${ids.length ? 'Çek' : 'Fotoğraf çek'}</button><button type="button" data-pick="gal">${ikon(GAL)}${ids.length ? 'Galeri' : 'Galeriden seç'}</button>
   ${ids.map((i, n) => `<button type="button" class="foto" data-view="${i}" aria-label="${n + 1}. görseli büyüt">${thumb(i)}</button>`).join('')}</div></div>`;
 function vYeni() {
@@ -153,11 +153,13 @@ function filtered() {
     (!q || (qk && sade(r.code).includes(qk)) || fold([r.code, r.marka, r.talepEden, r.tedarikci, r.aciklama, r.model, r.kaynak === KENDI ? KENDI : r.rakip, r.tip, ...(r.getirilen || []).flatMap(g => [g.tedarikci, g.aciklama])].join(' ')).includes(q)))
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
 }
+const COP = '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>';
 function card(r) {
-  const n = r.getirilen?.filter(getDolu).length;
-  const sub = r.kind === 'talep' ? [r.talepEden, r.tip, trDate(r.date)] : [r.marka && `Marka: ${r.marka}`, trDate(r.date)];
-  return `<article class="card"><a class="top" href="#k/${r.id}">${thumb(recPhotos(r)[0])}<div><span class="code">${h(r.code)}</span>
-  <b>${h(r.kind === 'talep' ? r.marka : kaynakAd(r))}</b><span class="mut">${h(sub.filter(Boolean).join(', '))}${n ? `<br>${n} kumaş/kartela getirildi` : ''}${tedAd(r) ? `<br>Tedarikçi: ${h(tedAd(r))}` : ''}${(r.model || '').trim() ? `<br><strong class="uretim">Üretimde: ${h(r.model)}</strong>` : ''}</span></div></a><div class="alt">${r.kind === 'talep' ? `<span class="st" data-s="${r.durum}">${DURUM[r.durum]}</span>` : ''}<button class="btn del" data-delrec="${r.id}" aria-label="${h(r.code)} kaydını sil">Sil</button></div></article>`;
+  const t = r.kind === 'talep', n = r.getirilen?.filter(getDolu).length, ted = tedAd(r), mdl = (r.model || '').trim();
+  const gun = trDate(r.date).replace(/\.20(\d\d)$/, '.$1'), alt = t ? [r.talepEden, r.tip, gun] : [r.marka, gun];
+  return `<article class="kayit"><a href="#k/${r.id}">${thumb(recPhotos(r)[0])}<div><span class="code">${h(r.code)}</span><b>${h(t ? r.marka : kaynakAd(r))}</b>
+  <small>${h(alt.filter(Boolean).join(', '))}</small>${n || ted ? `<small>${n ? `${n} getirilen` : 'Tedarikçi'}${ted ? `: ${h(ted)}` : ''}</small>` : ''}${mdl ? `<small class="uretim">Üretimde: ${h(mdl)}</small>` : ''}</div></a>
+  <div class="yan">${t ? `<span class="st" data-s="${r.durum}">${DURUM[r.durum]}</span>` : ''}<button data-delrec="${r.id}" aria-label="${h(r.code)} kaydını sil">${ikon(COP)}</button></div></article>`;
 }
 function listBody() {
   const x = filtered();
@@ -170,12 +172,11 @@ function vListe() {
   const t = L.kind === 'talep';
   const since = lastBackup || Math.min(...recs.map(r => r.createdAt));
   return `${recs.length && Date.now() - since > 14 * 864e5 ? '<p class="note">Son yedeğin üzerinden 14 günden fazla geçti. <a href="#veri">Yedek al</a></p>' : ''}
-  <div class="head"><h1>Kayıtlar</h1><button class="btn" id="xls">Excel'e aktar</button></div>
-  <div class="seg"><button data-lkind="talep" aria-pressed="${t}">Talepler (${top('talep')})</button><button data-lkind="sunum" aria-pressed="${!t}">Sunduklarım (${top('sunum')})</button></div>
-  <input id="ara" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" aria-label="Ara" placeholder="Kumaş kodu, marka, kişi, tedarikçi" value="${h(L.q)}" style="margin-bottom:12px">
+  <div class="ust-sira"><div class="seg"><button data-lkind="talep" aria-pressed="${t}">Talepler (${top('talep')})</button><button data-lkind="sunum" aria-pressed="${!t}">Sunduklarım (${top('sunum')})</button></div><button class="btn" id="xls" aria-label="Excel'e aktar">Excel</button></div>
+  <input id="ara" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" aria-label="Ara" placeholder="Kumaş kodu, marka, kişi, tedarikçi" value="${h(L.q)}">
   ${yilAy(L.ay, 'l', 1)}
   ${t ? `<div class="chips tek">${[['', 'Tümü'], ...Object.entries(DURUM)].map(([k, v]) => `<button data-durum="${k}" aria-pressed="${L.durum === k}">${v}</button>`).join('')}</div>` : ''}
-  <p class="mut" id="say" style="margin:12px 0 0"></p><div class="cards" id="cards" style="margin-top:8px"></div>`;
+  <p class="mut" id="say"></p><div id="cards"></div>`;
 }
 const ikon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const CINS = ['Kartela', 'Metraj', 'Numune topu'];
@@ -199,7 +200,7 @@ function vKayit(r) {
   const t = r.kind === 'talep';
   if (t && !r.getirilen.length) r.getirilen.push(yeniGet(r)); // ilk kutu hazır gelir, bilgi girilince kaydedilir
   return `<div class="head"><button class="btn" data-geri>Geri</button><span class="code">${h(r.code)}</span></div>
-  <div data-scope="rec:${r.id}">${photos(r.photos, t ? 'Talep edilen kumaş' : 'Kumaş görseli')}
+  <div data-scope="rec:${r.id}">${serit(r.photos, t ? 'Talep edilen kumaş' : 'Kumaş görseli')}
   ${t ? quick(r) + (r.durum === 'tamam' || r.model ? `<div style="margin-top:14px">${model(r)}</div>` : '') + '<h2>Talep bilgileri</h2>' + talepFields(r, 'r') : model(r) + sunumFields(r, 'r')}</div>
   ${t ? `<h2>Getirdiğim kumaş ve kartelalar</h2><div class="cards" style="margin-top:0">${r.getirilen.map(g => tedarikciKart(r, g)).join('')}</div>
   <button class="btn full" data-addget style="margin:10px 0 20px">+ Tedarikçi ekle</button>` : ''}
@@ -255,7 +256,7 @@ function render(top) {
   else if (r === 'isler') app.innerHTML = vIsler();
   else if (r === 'veri') app.innerHTML = vVeri();
   else { app.innerHTML = vYeni(); tab = r === 'sundugum' ? r : 'yeni'; }
-  app.className = tab === 'yeni' || tab === 'sundugum' ? 'giris' : '';
+  app.className = r === 'liste' ? 'liste' : r === 'k' ? 'detay' : tab === 'yeni' || tab === 'sundugum' ? 'giris' : '';
   document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   lists(); hydrate(); scrollTo(0, top ? 0 : y);
 }

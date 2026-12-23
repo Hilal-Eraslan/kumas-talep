@@ -42,8 +42,6 @@ textarea{min-height:84px;resize:vertical;display:block}
 -webkit-mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/10px 100%;mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/10px 100%}
 .cards{display:grid;gap:12px;margin-top:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
-.top{display:grid;grid-template-columns:84px 1fr;gap:12px;color:inherit;text-decoration:none}
-.top .sw{width:84px;height:92px}.top b{display:block;font-size:17px;line-height:1.25;margin:5px 0 2px}
 .quick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .quick label{font-size:13px;color:var(--mut);min-width:0}.quick label>*{margin-top:3px;color:var(--ink);padding-inline:9px}
 select.st{font-weight:650}.st[data-s=devam]{background:var(--devam-b);color:var(--devam)}.st[data-s=tamam]{background:var(--tamam-b);color:var(--tamam)}.st[data-s=iptal]{background:var(--iptal-b);color:var(--iptal)}
@@ -64,7 +62,6 @@ dialog::backdrop{background:#0009}dialog h2{margin:0 0 8px;font-size:19px}dialog
 .btn.tumu{flex:0 0 auto;align-self:flex-end;margin-bottom:14px}.btn.tumu[aria-pressed=true]{background:var(--soft);border-color:var(--pri);color:var(--pri)}
 .row:has(.tumu)>.f{flex-basis:90px}
 .chips.tek{flex-wrap:nowrap;gap:6px}.chips.tek button{flex:1 1 auto;padding:10px 2px;font-size:clamp(11.5px,3.5vw,15px);white-space:nowrap;text-align:center}
-.alt{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}.alt .btn{margin-left:auto;min-height:44px}span.st{padding:7px 12px;border-radius:8px;font-size:15px;font-weight:650}
 .row:has(.tumu)>.f{margin-bottom:12px}.btn.tumu{margin-bottom:12px}.row:has(.tumu) select{padding-inline:9px}
 .ted{padding:10px}.ust{display:flex;gap:8px}.ust>input{flex:1;min-width:0}.ust .btn{width:46px;padding:0;flex:none}
 .ted svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -84,3 +81,17 @@ dialog::backdrop{background:#0009}dialog h2{margin:0 0 8px;font-size:19px}dialog
 .serit svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .serit.var button{flex:0 0 72px;font-size:14px}.serit.var svg{width:26px;height:26px}
 .serit.var .foto{flex:0 0 auto;height:100%;aspect-ratio:1;border:0;background:none;display:block}
+/* Liste */
+.ust-sira{display:flex;gap:8px;margin-bottom:8px}.ust-sira .seg{flex:1;margin:0;min-width:0}.ust-sira .seg button{min-height:38px;padding:0 4px;font-size:clamp(13px,3.8vw,16px);white-space:nowrap}.ust-sira .btn{min-height:44px;padding:0 12px}
+.liste #ara,.liste select{min-height:42px;padding-block:7px}.liste #ara{margin-bottom:8px}.liste .row{gap:8px}.liste .row:has(.tumu)>.f,.liste .btn.tumu{margin-bottom:8px}.liste .btn.tumu{min-height:42px;padding-block:7px}
+.liste .chips.tek button{min-height:38px;padding-block:7px}#say{margin:8px 0 6px;font-size:13px}
+#cards:has(.kayit){background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.kayit{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}.kayit:first-child{border-top:0}
+.kayit a{flex:1;min-width:0;display:flex;gap:10px;color:inherit;text-decoration:none}.kayit .sw{width:62px;height:68px;flex:none}
+.kayit a>div{min-width:0;flex:1}.kayit .code{font-size:13px;color:var(--pri);white-space:nowrap}.kayit b{display:block;font-size:16px;line-height:1.3}
+.kayit b,.kayit small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kayit small{display:block;font-size:13px;line-height:1.4;color:var(--mut)}.kayit small.uretim{color:var(--tamam);font-weight:650}
+.yan{display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;flex:none}.yan .st{padding:3px 8px;border-radius:6px;font-size:12px;font-weight:650;white-space:nowrap}
+.yan button{width:44px;height:40px;margin:auto -6px -6px 0;display:grid;place-items:center;border:0;background:none;color:var(--iptal);cursor:pointer}.yan svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.detay .serit{height:112px}
+.kayit{position:relative}.yan{position:static}.yan .st{position:absolute;top:10px;right:10px}.yan button{position:absolute;right:2px;bottom:4px;margin:0}
+.kayit b,.kayit small{padding-right:34px}.liste .btn.tumu{padding-inline:12px}
