@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '15'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '16'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -173,8 +173,8 @@ function vListe() {
   const since = lastBackup || Math.min(...recs.map(r => r.createdAt));
   return `${recs.length && Date.now() - since > 14 * 864e5 ? '<p class="note">Son yedeğin üzerinden 14 günden fazla geçti. <a href="#veri">Yedek al</a></p>' : ''}
   <div class="ust-sira"><div class="seg"><button data-lkind="talep" aria-pressed="${t}">Talepler (${top('talep')})</button><button data-lkind="sunum" aria-pressed="${!t}">Sunduklarım (${top('sunum')})</button></div><button class="btn" id="xls" aria-label="Excel'e aktar">Excel</button></div>
-  <input id="ara" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" aria-label="Ara" placeholder="Kumaş kodu, marka, kişi, tedarikçi" value="${h(L.q)}">
   ${yilAy(L.ay, 'l', 1)}
+  <input id="ara" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" aria-label="Ara" placeholder="Kumaş kodu, marka, kişi, tedarikçi" value="${h(L.q)}">
   ${t ? `<div class="chips tek">${[['', 'Tümü'], ...Object.entries(DURUM)].map(([k, v]) => `<button data-durum="${k}" aria-pressed="${L.durum === k}">${v}</button>`).join('')}</div>` : ''}
   <p class="mut" id="say"></p><div id="cards"></div>`;
 }
