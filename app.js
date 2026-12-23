@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '7'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '8'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -194,8 +194,8 @@ const dolu = i => i.detay.trim() || i.photos.length;
 function yilAy(v, pre, hepsi) {
   const y = +today().slice(0, 4), ys = new Set([...jobs.map(j => j.date.slice(0, 4)), ...recs.map(r => r.date.slice(0, 4)), v.slice(0, 4)].filter(Boolean));
   for (let i = y - 5; i <= y + 1; i++) ys.add(String(i));
-  return `<div class="row"><label class="f"><span>Yıl</span><select id="${pre}yil">${v ? '' : '<option value="" selected>Tüm yıllar</option>'}${[...ys].sort().reverse().map(a => `<option ${a === v.slice(0, 4) ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
-  <label class="f"><span>Ay</span><select id="${pre}ay">${hepsi ? '<option value="">Tüm aylar</option>' : ''}${AYLAR.map((a, i) => `<option value="${p2(i + 1)}" ${p2(i + 1) === v.slice(5, 7) ? 'selected' : ''}>${a}</option>`).join('')}</select></label>${hepsi ? `<button type="button" class="btn tumu" id="${pre}tumu" aria-pressed="${!v}">Tümü</button>` : ''}</div>`;
+  return `<div class="row"><label class="f">${hepsi ? '' : '<span>Yıl</span>'}<select id="${pre}yil" aria-label="Yıl">${v ? '' : '<option value="" selected>Yıl (tümü)</option>'}${[...ys].sort().reverse().map(a => `<option ${a === v.slice(0, 4) ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
+  <label class="f">${hepsi ? '' : '<span>Ay</span>'}<select id="${pre}ay" aria-label="Ay">${hepsi ? '<option value="">Ay (tümü)</option>' : ''}${AYLAR.map((a, i) => `<option value="${p2(i + 1)}" ${p2(i + 1) === v.slice(5, 7) ? 'selected' : ''}>${a}</option>`).join('')}</select></label>${hepsi ? `<button type="button" class="btn tumu" id="${pre}tumu" aria-pressed="${!v}">Tümü</button>` : ''}</div>`;
 }
 // eski sürümdeki "Ne yaptım" başlığını Aksiyon Detay'ın başına taşır
 function birlestir(o) { if (!('baslik' in o)) return false; o.detay = [o.baslik, o.detay].map(x => (x || '').trim()).filter(Boolean).join('\n'); delete o.baslik; return true; }
