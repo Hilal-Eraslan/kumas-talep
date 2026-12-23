@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '8'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '9'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -154,7 +154,7 @@ function card(r) {
   const n = r.getirilen?.length;
   const sub = r.kind === 'talep' ? [r.talepEden, r.tip, trDate(r.date)] : [r.marka && `Sunulan: ${r.marka}`, trDate(r.date)];
   return `<article class="card"><a class="top" href="#k/${r.id}">${thumb(recPhotos(r)[0])}<div><span class="code">${h(r.code)}</span>
-  <b>${h(r.kind === 'talep' ? r.marka : kaynakAd(r))}</b><span class="mut">${h(sub.filter(Boolean).join(', '))}${n ? `<br>${n} kumaş/kartela getirildi` : ''}${r.tedarikci ? `<br>Tedarikçi: ${h(r.tedarikci)}` : ''}</span></div></a><div class="alt">${r.kind === 'talep' ? `<span class="st" data-s="${r.durum}">${DURUM[r.durum]}</span>` : ''}<button class="btn del" data-delrec="${r.id}" aria-label="${h(r.code)} kaydını sil">Sil</button></div></article>`;
+  <b>${h(r.kind === 'talep' ? r.marka : kaynakAd(r))}</b><span class="mut">${h(sub.filter(Boolean).join(', '))}${n ? `<br>${n} kumaş/kartela getirildi` : ''}${tedAd(r) ? `<br>Tedarikçi: ${h(tedAd(r))}` : ''}</span></div></a><div class="alt">${r.kind === 'talep' ? `<span class="st" data-s="${r.durum}">${DURUM[r.durum]}</span>` : ''}<button class="btn del" data-delrec="${r.id}" aria-label="${h(r.code)} kaydını sil">Sil</button></div></article>`;
 }
 function listBody() {
   const x = filtered();
@@ -173,16 +173,28 @@ function vListe() {
   ${t ? `<div class="chips tek">${[['', 'Tümü'], ...Object.entries(DURUM)].map(([k, v]) => `<button data-durum="${k}" aria-pressed="${L.durum === k}">${v}</button>`).join('')}</div>` : ''}
   <p class="mut" id="say" style="margin:12px 0 0"></p><div class="cards" id="cards" style="margin-top:8px"></div>`;
 }
+const ikon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const tedarikciKart = (r, g) => `<section class="card ted" data-scope="get:${r.id}:${g.id}">
+  <div class="ust"><input data-f="tedarikci" value="${h(g.tedarikci)}" placeholder="Tedarikçi ismi" aria-label="Tedarikçi ismi" autocomplete="off" list="dl-tedarikci"><button class="btn del" data-delget="${g.id}" aria-label="Tedarikçiyi sil">${ikon('<path d="M6 6l12 12M18 6L6 18"/>')}</button></div>
+  <div class="photos">${g.photos.map((i, n) => `<button type="button" data-view="${i}" aria-label="${n + 1}. görseli büyüt">${thumb(i)}</button>`).join('')}
+  <button type="button" class="kare" data-pick="cam">${ikon('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>')}Çek</button><button type="button" class="kare" data-pick="gal">${ikon('<path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5"/>')}Galeri</button></div>
+  <div class="ust"><div class="ikili" role="radiogroup" aria-label="Ne getirdim?">${['Kartela', 'Kumaş'].map(v => `<label><input type="radio" name="${g.id}" data-f="cins" value="${v}" ${g.cins === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div>
+  <input data-f="aciklama" value="${h(g.aciklama)}" placeholder="Not" aria-label="Not" autocomplete="off"></div></section>`;
+const tedAd = r => r.kind === 'talep' ? [...new Set(r.getirilen.map(g => g.tedarikci.trim()).filter(Boolean))].join(', ') : r.tedarikci;
+// eski sürümde talebin sonuna yazılan tedarikçiyi getirilenler listesine taşır
+async function eskiTedarikci() {
+  const d = recs.filter(r => r.kind === 'talep' && r.tedarikci);
+  d.forEach(r => { if (!r.getirilen.some(g => fold(g.tedarikci).trim() === fold(r.tedarikci).trim())) r.getirilen.push({ id: uid(), cins: '', tedarikci: r.tedarikci, aciklama: '', date: r.date, photos: [] }); r.tedarikci = ''; });
+  if (d.length) await write('records', st => d.forEach(r => st.put(r)));
+}
 function vKayit(r) {
   const t = r.kind === 'talep';
   return `<div class="head"><button class="btn" data-geri>Geri</button><span class="code">${h(r.code)}</span></div>
   <div data-scope="rec:${r.id}">${photos(r.photos, t ? 'Talep edilen kumaş' : 'Kumaş görseli')}
   ${t ? quick(r) + '<h2>Talep bilgileri</h2>' + talepFields(r, 'r') : sunumFields(r, 'r')}</div>
-  ${t ? `<h2>Getirdiğim kumaş ve kartelalar</h2><p class="mut">Her tedarikçi ya da kartela için ayrı ekleyin.</p>
-  <div class="cards">${r.getirilen.map((g, i) => `<section class="card" data-scope="get:${r.id}:${g.id}"><div class="head"><b>${i + 1}. getirilen</b><button class="btn del" data-delget="${g.id}">Sil</button></div>
-  ${photos(g.photos, 'Görseller')}${chips(g, 'cins', 'Ne getirdim?', ['Kartela', 'Kumaş'], g.id)}${text(g, 'tedarikci', 'Tedarikçi ismi', { list: 'tedarikci' })}${date(g.date, 'date', 'Geliş tarihi')}${text(g, 'aciklama', 'Açıklama', { area: 1, opt: 1 })}</section>`).join('')}</div>
-  <button class="btn full" data-addget style="margin-top:12px">Kumaş / kartela ekle</button><h2>Talep sonucu</h2>` : ''}
-  <div data-scope="rec:${r.id}">${sonFields(r)}</div>
+  ${t ? `<h2>Getirdiğim kumaş ve kartelalar</h2><div class="cards" style="margin-top:0">${r.getirilen.map(g => tedarikciKart(r, g)).join('')}</div>
+  <button class="btn full" data-addget style="margin:10px 0 20px">+ Tedarikçi ekle</button>` : ''}
+  <div data-scope="rec:${r.id}">${t ? aciklama(r) : sonFields(r)}</div>
   <p class="mut">Değişiklikler yazdıkça kaydedilir.</p><button class="btn del full" data-delrec="${r.id}">Kaydı sil</button>`;
 }
 const isFields = o => text(o, 'detay', 'Aksiyon Detay', { area: 1 }) + photos(o.photos, 'Görsel ekle');
@@ -338,8 +350,8 @@ app.addEventListener('click', async e => {
   }
   else if (d.view) view(d.view, resolve(b));
   else if ('geri' in d) { if (depth) history.back(); else location.hash = location.hash.startsWith('#i') ? '#isler' : '#liste'; }
-  else if ('addget' in d) { const r = recs.find(x => x.id === recId); r.getirilen.push({ id: uid(), cins: 'Kartela', tedarikci: '', aciklama: '', date: today(), photos: [] }); await saveRec(r); render(); app.querySelector('.cards .card:last-child').scrollIntoView({ block: 'start' }); }
-  else if (d.delget) { const r = recs.find(x => x.id === recId), g = r.getirilen.find(x => x.id === d.delget); if (await ask('Bu getirilen silinsin mi?', 'Bilgileri ve görselleri kalıcı olarak silinir.')) { r.getirilen = r.getirilen.filter(x => x !== g); await saveRec(r); await dropPhotos(g.photos); render(); } }
+  else if ('addget' in d) { const r = recs.find(x => x.id === recId); r.getirilen.push({ id: uid(), cins: r.tip === 'Kartela' ? 'Kartela' : 'Kumaş', tedarikci: '', aciklama: '', date: today(), photos: [] }); await saveRec(r); render(); const k = app.querySelector('.ted:last-child'); k.scrollIntoView({ block: 'center' }); k.querySelector('input').focus({ preventScroll: true }); }
+  else if (d.delget) { const r = recs.find(x => x.id === recId), g = r.getirilen.find(x => x.id === d.delget); if (!(g.tedarikci || g.aciklama || g.photos.length) || await ask(`${g.tedarikci || 'Bu tedarikçi'} silinsin mi?`, 'Bilgileri ve görselleri kalıcı olarak silinir.')) { r.getirilen = r.getirilen.filter(x => x !== g); await saveRec(r); await dropPhotos(g.photos); render(); } }
   else if (d.delrec) { const r = recs.find(x => x.id === d.delrec); if (await ask(`${r.code} silinsin mi?`, 'Kayıt ve tüm görselleri kalıcı olarak silinir.')) { await del('records', r.id); recs = recs.filter(x => x !== r); await dropPhotos(recPhotos(r)); if (recId) location.replace('#liste'); else render(); toast('Kayıt silindi'); } }
   else if ('deljob' in d) { const j = jobs.find(x => x.id === recId); if (await ask('Bu iyi iş silinsin mi?', 'Kayıt ve görselleri kalıcı olarak silinir.')) { await del('jobs', j.id); jobs = jobs.filter(x => x !== j); await dropPhotos(j.photos); location.replace('#isler'); toast('Kayıt silindi'); } }
   else if (b.id === 'istumu') { ay = ''; render(); }
@@ -408,7 +420,7 @@ async function excel(data, name) {
   }
   const T = data.talep, S = data.sunum, I = data.is;
   if (T?.length) {
-    await sheet('Talepler', [['Kod', 14, r => r.code], ['Talep Tarihi', 13, r => xd(r.date)], ['Talep Eden', 20, r => r.talepEden], ['Marka', 18, r => r.marka], ['Talep Tipi', 13, r => r.tip], ['Talep Durumu', 15, r => DURUM[r.durum]], ['Karşılanma Tarihi', 18, r => xd(r.karsilanma)], ['Tedarikçi', 22, r => r.tedarikci], ['Açıklama', 36, r => r.aciklama], ['Getirilen Sayısı', 16, r => r.getirilen.length]], T);
+    await sheet('Talepler', [['Kod', 14, r => r.code], ['Talep Tarihi', 13, r => xd(r.date)], ['Talep Eden', 20, r => r.talepEden], ['Marka', 18, r => r.marka], ['Talep Tipi', 13, r => r.tip], ['Talep Durumu', 15, r => DURUM[r.durum]], ['Karşılanma Tarihi', 18, r => xd(r.karsilanma)], ['Tedarikçi', 26, tedAd], ['Açıklama', 36, r => r.aciklama], ['Getirilen Sayısı', 16, r => r.getirilen.length]], T);
     const g = T.flatMap(r => r.getirilen.map((x, i) => ({ ...x, r, i: i + 1 })));
     if (g.length) await sheet('Getirilenler', [['Talep Kodu', 14, x => x.r.code], ['Sıra', 7, x => x.i], ['Marka', 18, x => x.r.marka], ['Talep Eden', 20, x => x.r.talepEden], ['Cinsi', 11, x => x.cins], ['Tedarikçi', 22, x => x.tedarikci], ['Geliş Tarihi', 13, x => xd(x.date)], ['Açıklama', 36, x => x.aciklama]], g);
   }
@@ -446,7 +458,7 @@ async function yukle(file) {
       const l = buf.split('\n'); buf = l.pop(); for (const s of l) await line(s);
     }
     await line(buf); if (first) throw bad;
-  } finally { recs = await all('records'); jobs = await all('jobs'); await eskiIsler(); }
+  } finally { recs = await all('records'); jobs = await all('jobs'); await eskiIsler(); await eskiTedarikci(); }
   render(); toast(son ? `${n} kayıt geri yüklendi` : `Dosya eksik görünüyor, ${n} kayıt yüklendi`);
 }
 
@@ -467,7 +479,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && da
     db = await openDb(); [recs, jobs] = [await all('records'), await all('jobs')];
     draft = (await get('meta', 'draft'))?.v || newDraft('talep'); draftIs = (await get('meta', 'draftIs'))?.v || newDraftIs();
     if (!draftIs.items) draftIs = { date: draftIs.date, items: [{ ...newItem(), baslik: draftIs.baslik, detay: draftIs.detay || '', photos: draftIs.photos || [] }] }; // eski sürümden kalan taslak
-    draftIs.items.forEach(birlestir); await eskiIsler();
+    draftIs.items.forEach(birlestir); await eskiIsler(); await eskiTedarikci();
     lastBackup = (await get('meta', 'lastBackup'))?.v || 0; render(true); guncelle(); cleanOrphans().catch(console.error);
   } catch (e) { console.error(e); app.innerHTML = '<h1>Uygulama açılamadı</h1><p>Tarayıcı bu sitede veri saklamaya izin vermiyor. Gizli sekmeyi kapatıp normal sekmede açın.</p>'; }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(console.error);
