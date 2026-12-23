@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '3'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '4'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -204,12 +204,11 @@ function vIsler() {
   const x = ayIsler(), n = draftIs.items.length; dayShown = today();
   return `<h1>İyi iş örnekleri</h1>${yilAy(ay, 'is', 1)}
   ${tekAy() ? `<h2 style="margin-top:8px">Yeni iyi iş ekle</h2><form id="isform" novalidate>
-  <div class="cards">${draftIs.items.map((o, i) => `<section class="card" data-scope="madde:${o.id}"><div class="head"><b>${i + 1}. madde</b>${n > 1 ? `<button type="button" class="btn del" data-delmadde="${o.id}">Sil</button>` : ''}</div>${isFields(o)}</section>`).join('')}</div>
-  <button type="button" class="btn full" data-addmadde style="margin:12px 0">Madde ekle</button>
-  <div id="hata" class="err" style="margin:0 0 10px" role="alert"></div><button class="btn pri full">${ayAd(ay)} ayına kaydet</button></form>` : '<p class="mut">Yeni madde eklemek için yıl ve ay seçin.</p>'}
-  <h2>${donem()}: ${x.length} kayıt</h2>
-  <div class="row"><button class="btn" id="kopya" ${x.length ? '' : 'disabled'}>Özeti kopyala</button><button class="btn" id="isxls" ${x.length ? '' : 'disabled'}>Excel'e aktar</button></div>
-  <div class="cards">${x.map(isCard).join('') || '<p class="empty">Bu dönem için kayıt yok.</p>'}</div>`;
+  <div class="cards">${draftIs.items.map(o => `<section class="card" data-scope="madde:${o.id}">${isFields(o)}${n > 1 ? `<button type="button" class="btn del full" data-delmadde="${o.id}">Bu aksiyonu çıkar</button>` : ''}</section>`).join('')}</div>
+  <button type="button" class="btn full" data-addmadde style="margin:12px 0">+ Bir aksiyon daha ekle</button>
+  <div id="hata" class="err" style="margin:0 0 10px" role="alert"></div><button class="btn pri full">${ayAd(ay)} ayına kaydet</button></form>` : '<p class="mut">Yeni aksiyon eklemek için yıl ve ay seçin.</p>'}
+  ${x.length ? `<h2>Kaydettiklerim</h2><div class="row"><button class="btn" id="kopya">Özeti kopyala</button><button class="btn" id="isxls">Excel'e aktar</button></div>
+  <div class="cards">${x.map(isCard).join('')}</div>` : tekAy() ? '' : '<p class="empty">Henüz kayıt yok.</p>'}`;
 }
 const vIs = j => `<div class="head"><button class="btn" data-geri>Geri</button></div><h1>İyi işi düzenle</h1>${yilAy(j.date, 'j', 0)}<div data-scope="job:${j.id}">${isFields(j)}</div><button class="btn pri full" data-okjob>Kaydet</button><button class="btn del full" data-deljob style="margin-top:10px">Kaydı sil</button>`;
 const vVeri = () => `<h1>Yedek ve aktarım</h1>
@@ -306,7 +305,7 @@ app.addEventListener('submit', async e => {
 async function isKaydet(f, btn) {
   const list = draftIs.items.filter(dolu), eksik = list.length ? list.find(i => !i.detay.trim()) : draftIs.items[0];
   if (eksik) {
-    $('#hata').textContent = `${draftIs.items.indexOf(eksik) + 1}. madde için Aksiyon Detay alanını doldurun.`;
+    $('#hata').textContent = 'Aksiyon Detay alanını doldurun.';
     const i = f.querySelector(`[data-scope="madde:${eksik.id}"] [data-f=detay]`); i.classList.add('bad'); i.focus(); return;
   }
   btn.disabled = true; const now = Date.now(), date = ayTarih(ay);
@@ -314,7 +313,7 @@ async function isKaydet(f, btn) {
   try {
     await write('jobs', st => yeni.forEach(j => st.put(j)));
     jobs.push(...yeni); draftIs = newDraftIs();
-    await saveDraftIs(); render(); toast(`${yeni.length} madde ${ayAd(date.slice(0, 7))} ayına kaydedildi`); navigator.storage?.persist?.();
+    await saveDraftIs(); render(); toast(`${ayAd(date.slice(0, 7))} ayına kaydedildi`); navigator.storage?.persist?.();
   } catch (err) { btn.disabled = false; console.error(err); }
 }
 function bul(q) {
@@ -347,7 +346,7 @@ app.addEventListener('click', async e => {
   else if (b.id === 'tumu') { ay = ''; render(); }
   else if (d.look) view(d.look);
   else if ('addmadde' in d) { const i = newItem(); draftIs.items.push(i); await saveDraftIs(); render(); const s = app.querySelector(`[data-scope="madde:${i.id}"]`); s.scrollIntoView({ block: 'start' }); s.querySelector('textarea').focus({ preventScroll: true }); }
-  else if (d.delmadde) { const i = draftIs.items.find(x => x.id === d.delmadde); if (dolu(i) && !await ask('Bu madde silinsin mi?', 'Yazdıklarınız ve görselleri silinir.')) return; draftIs.items = draftIs.items.filter(x => x !== i); await saveDraftIs(); await dropPhotos(i.photos); render(); }
+  else if (d.delmadde) { const i = draftIs.items.find(x => x.id === d.delmadde); if (dolu(i) && !await ask('Bu aksiyon çıkarılsın mı?', 'Yazdıklarınız ve görselleri silinir.')) return; draftIs.items = draftIs.items.filter(x => x !== i); await saveDraftIs(); await dropPhotos(i.photos); render(); }
   else if ('okjob' in d) {
     const j = jobs.find(x => x.id === recId), i = app.querySelector('[data-f=detay]');
     if (!i.value.trim()) { i.classList.add('bad'); i.focus(); return toast('Aksiyon Detay boş bırakılamaz'); }
