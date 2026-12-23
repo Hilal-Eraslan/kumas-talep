@@ -73,3 +73,14 @@ dialog::backdrop{background:#0009}dialog h2{margin:0 0 8px;font-size:19px}dialog
 .ikili{display:flex;margin-bottom:8px;border:1px solid var(--line);border-radius:8px;overflow:hidden}.ikili label{position:relative;flex:1 1 auto;text-align:center}.ikili input{position:absolute;opacity:0;pointer-events:none}
 .ikili span{display:block;padding:11px 4px;white-space:nowrap;font-size:14px;line-height:22px;cursor:pointer}.ikili :checked+span{background:var(--soft);color:var(--pri);font-weight:650}.ikili :focus-visible+span{outline:2px solid var(--pri);outline-offset:-2px}
 .uretim{color:var(--tamam)}
+/* Giriş formu: kaydırmadan tek ekrana sığar, görsel alanı kalan boşluk kadar büyür */
+.giris{min-height:100dvh;display:flex;flex-direction:column;padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+.giris h1{font-size:22px;margin:0 0 8px}.giris form{flex:1;display:flex;flex-direction:column}
+.giris .f{margin-bottom:10px;flex-shrink:0}.giris .f>span,.giris .f>legend{margin-bottom:4px}.giris .row{flex-wrap:nowrap}.giris textarea{height:62px;min-height:62px}
+.giris .err:empty{display:none}.giris .err{margin:0 0 8px}
+.giris .gorsel{flex:1 0 126px;max-height:200px;display:flex;flex-direction:column}
+.serit{flex:1;min-height:0;display:flex;gap:8px;overflow-x:auto}
+.serit button{flex:1;display:grid;place-content:center;justify-items:center;gap:6px;border:1.5px dashed var(--mut);border-radius:10px;background:var(--card);color:var(--pri);font-weight:600;cursor:pointer;padding:0}
+.serit svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.serit.var button{flex:0 0 72px;font-size:14px}.serit.var svg{width:26px;height:26px}
+.serit.var .foto{flex:0 0 auto;height:100%;aspect-ratio:1;border:0;background:none;display:block}

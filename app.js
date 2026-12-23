@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '13'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '14'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -121,14 +121,12 @@ const KENDI = 'Kendi geliştirmem';
 const kaynakAd = r => r.kaynak === KENDI ? KENDI : r.kaynak === 'Rakip marka' ? (r.rakip || 'Rakip marka') : (r.rakip ? `Piyasa, ${r.rakip}` : 'Piyasa');
 
 function talepFields(o, scope) {
-  return `${text(o, 'talepEden', 'Talep eden', { list: 'talepEden' })}
-  ${text(o, 'marka', 'Marka', { list: 'marka' })}
+  return `<div class="row">${text(o, 'talepEden', 'Talep eden', { list: 'talepEden' })}${text(o, 'marka', 'Marka', { list: 'marka' })}</div>
   ${date(o.date || today(), 'date', 'Talep tarihi')}${chips(o, 'tip', 'Talep tipi', TIP, scope)}`;
 }
 function sunumFields(o, scope) {
   return `${chips(o, 'kaynak', 'Nerede gördüm?', ['Rakip marka', KENDI, ...(o.kaynak === 'Piyasa' ? ['Piyasa'] : [])], scope)}
-  ${o.kaynak === 'Rakip marka' ? text(o, 'rakip', 'Rakip marka adı', { list: 'rakip' }) : o.kaynak === 'Piyasa' ? text(o, 'rakip', 'Yer / firma', { opt: 1 }) : ''}
-  ${text(o, 'marka', 'Marka', { list: 'marka', opt: 1 })}${date(o.date || today(), 'date', 'Tarih')}`;
+  <div class="row">${o.kaynak === 'Rakip marka' ? text(o, 'rakip', 'Rakip marka adı', { list: 'rakip' }) : o.kaynak === 'Piyasa' ? text(o, 'rakip', 'Yer / firma', { opt: 1 }) : ''}${text(o, 'marka', 'Marka', { list: 'marka', opt: 1 })}</div>${date(o.date || today(), 'date', 'Tarih')}`;
 }
 const aciklama = o => text(o, 'aciklama', 'Açıklama', { area: 1, opt: 1 });
 const sonFields = o => text(o, 'tedarikci', 'Tedarikçi ismi', { list: 'tedarikci', opt: 1 }) + aciklama(o);
@@ -136,10 +134,14 @@ const sonFields = o => text(o, 'tedarikci', 'Tedarikçi ismi', { list: 'tedarikc
 /* ---------- Ekranlar ---------- */
 let L = { kind: 'talep', q: '', durum: '', ay: '' }, ay = today().slice(0, 7), dayShown = today();
 
+const CAM = '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', GAL = '<path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5"/>';
+const serit = ids => `<div class="f gorsel"><span>Kumaş görseli</span><div class="serit${ids.length ? ' var' : ''}">
+  <button type="button" data-pick="cam">${ikon(CAM)}${ids.length ? 'Çek' : 'Fotoğraf çek'}</button><button type="button" data-pick="gal">${ikon(GAL)}${ids.length ? 'Galeri' : 'Galeriden seç'}</button>
+  ${ids.map((i, n) => `<button type="button" class="foto" data-view="${i}" aria-label="${n + 1}. görseli büyüt">${thumb(i)}</button>`).join('')}</div></div>`;
 function vYeni() {
   dayShown = today(); const d = simdiki(), t = d.kind === 'talep';
   return `<h1>${t ? 'Yeni talep' : 'Sunduğum kumaş'}</h1>
-  <form id="yeni" data-scope="draft" novalidate>${photos(d.photos, 'Kumaş görseli')}
+  <form id="yeni" data-scope="draft" novalidate>${serit(d.photos)}
   ${t ? talepFields(d, 'd') : sunumFields(d, 'd')}${aciklama(d)}
   <div id="hata" class="err" role="alert"></div>
   <button class="btn pri full">Kaydet ve kod oluştur</button></form>`;
@@ -253,6 +255,7 @@ function render(top) {
   else if (r === 'isler') app.innerHTML = vIsler();
   else if (r === 'veri') app.innerHTML = vVeri();
   else { app.innerHTML = vYeni(); tab = r === 'sundugum' ? r : 'yeni'; }
+  app.className = tab === 'yeni' || tab === 'sundugum' ? 'giris' : '';
   document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   lists(); hydrate(); scrollTo(0, top ? 0 : y);
 }
