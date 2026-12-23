@@ -34,8 +34,6 @@ textarea{min-height:84px;resize:vertical;display:block}
 .chips span,.chips button{display:block;min-height:44px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:15px;line-height:22px;cursor:pointer}
 .chips :checked+span,.chips [aria-pressed=true]{background:var(--soft);border-color:var(--pri);color:var(--pri);font-weight:650}
 .chips :focus-visible+span{outline:2px solid var(--pri);outline-offset:2px}
-.find{display:flex;gap:8px;margin-bottom:6px}.find input{flex:1;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:600;min-width:0}
-.finder{padding-bottom:16px;margin-bottom:18px;border-bottom:1px solid var(--line)}
 .code{font:700 15px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.02em}
 .photos{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
 .photos button{width:92px;height:92px;padding:0;border:0;background:none;cursor:pointer}
@@ -56,7 +54,7 @@ select.st{font-weight:650}.st[data-s=devam]{background:var(--devam-b);color:var(
 dialog[id=dlg]{max-height:90dvh}.job b{display:block}.job p{white-space:pre-line;margin:4px 0 0}
 dialog{border:0;border-radius:14px;padding:20px;width:min(420px,calc(100vw - 32px));background:var(--card);color:var(--ink)}
 dialog::backdrop{background:#0009}dialog h2{margin:0 0 8px;font-size:19px}dialog .btn{margin-top:10px}
-.big{font:800 46px/1.1 ui-monospace,Menlo,Consolas,monospace;text-align:center;padding:18px 0;margin:12px 0;border:2px dashed var(--pri);border-radius:10px;color:var(--pri)}
+.big{font:800 min(38px,9.6vw)/1.1 ui-monospace,Menlo,Consolas,monospace;text-align:center;padding:18px 0;margin:12px 0;border:2px dashed var(--pri);border-radius:10px;color:var(--pri)}
 #viewer{width:100vw;height:100dvh;max-width:none;max-height:none;border-radius:0;background:#000;padding:0}
 #viewer[open]{display:flex;flex-direction:column}#viewer img{flex:1;min-height:0;width:100%;object-fit:contain}
 #viewer .row{padding:10px 16px calc(12px + env(safe-area-inset-bottom))}#viewer .btn{margin:0}
@@ -65,3 +63,4 @@ dialog::backdrop{background:#0009}dialog h2{margin:0 0 8px;font-size:19px}dialog
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .btn.tumu{flex:0 0 auto;align-self:flex-end;margin-bottom:14px}.btn.tumu[aria-pressed=true]{background:var(--soft);border-color:var(--pri);color:var(--pri)}
 .row:has(.tumu)>.f{flex-basis:90px}
+.chips.tek{flex-wrap:nowrap;gap:6px;margin-top:10px}.chips.tek button{flex:1 1 auto;padding:10px 2px;font-size:clamp(11.5px,3.5vw,15px);white-space:nowrap;text-align:center}

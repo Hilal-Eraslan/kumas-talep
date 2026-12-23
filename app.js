@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '4'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '5'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -39,14 +39,17 @@ const newItem = () => ({ id: uid(), detay: '', photos: [] });
 const newDraftIs = () => ({ items: [newItem()] });
 const newDraft = kind => ({ kind, photos: [], kaynak: 'Rakip marka' });
 
-/* Kod sayacı ve kayıt aynı işlemde yazılır; silinen kaydın kodu tekrar verilmez. */
+/* Kod: harf-yıl-ay-sıra, ör. M-26-12-001. Sıra her harf ve ay için 001'den başlar.
+   Sayaç ve kayıt aynı işlemde yazılır; silinen kaydın kodu tekrar verilmez, kod sonradan değişmez. */
+const HARF = { 'Metraj': 'M', 'Kartela': 'K', 'Numune topu': 'N' };
 function addRecord(rec) {
-  const pre = rec.kind === 'talep' ? 'T' : 'S';
+  const pre = `${rec.kind === 'talep' ? HARF[rec.tip] : 'T'}-${rec.date.slice(2, 4)}-${rec.date.slice(5, 7)}-`;
+  const son = Math.max(0, ...recs.filter(r => r.code.startsWith(pre)).map(r => +r.code.slice(pre.length)));
   return new Promise((ok, no) => {
     const t = db.transaction(['meta', 'records'], 'readwrite'), m = t.objectStore('meta');
     m.get('sayac' + pre).onsuccess = e => {
-      const n = (e.target.result?.v || 0) + 1;
-      rec.code = `${pre}-${String(n).padStart(4, '0')}`;
+      const n = Math.max(son, e.target.result?.v || 0) + 1;
+      rec.code = pre + String(n).padStart(3, '0');
       m.put({ id: 'sayac' + pre, v: n }); t.objectStore('records').put(rec);
     };
     t.oncomplete = () => ok(rec); t.onabort = t.onerror = () => no(t.error);
@@ -117,7 +120,6 @@ const kaynakAd = r => r.kaynak === 'Rakip marka' ? (r.rakip || 'Rakip marka') : 
 
 function talepFields(o, scope) {
   return `${text(o, 'talepEden', 'Talep eden', { list: 'talepEden' })}
-  ${chips(o, 'gorev', 'Talep edenin görevi <small>(isteğe bağlı)</small>', ['Buyer', 'Tasarımcı'], scope)}
   ${text(o, 'marka', 'Marka', { list: 'marka' })}
   ${date(o.date || today(), 'date', 'Talep tarihi')}${chips(o, 'tip', 'Talep tipi', TIP, scope)}`;
 }
@@ -133,19 +135,18 @@ let L = { kind: 'talep', q: '', durum: '', ay: '' }, ay = today().slice(0, 7), d
 
 function vYeni() {
   dayShown = today(); const d = draft, t = d.kind === 'talep';
-  return `<form class="finder" id="bul"><label class="f" style="margin:0"><span>Kumaş kodu ile bul</span></label>
-  <div class="find"><input id="kod" aria-label="Kumaş kodu" placeholder="T-0001" autocapitalize="characters" autocomplete="off" spellcheck="false"><button class="btn">Bul</button></div><div id="kodErr" class="err" style="margin:6px 0 0" role="alert"></div></form>
-  <h1>Yeni kayıt</h1>
+  return `<h1>Yeni kayıt</h1>
   <div class="seg"><button data-kind="talep" aria-pressed="${t}">Gelen talep</button><button data-kind="sunum" aria-pressed="${!t}">Benim sunduğum</button></div>
   <form id="yeni" data-scope="draft" novalidate>${photos(d.photos, 'Kumaş görseli')}
   ${t ? talepFields(d, 'd') : sunumFields(d, 'd')}${sonFields(d)}
   <div id="hata" class="err" role="alert"></div>
   <button class="btn pri full">Kaydet ve kod oluştur</button></form>`;
 }
+const sade = s => fold(s).replace(/[^a-z0-9]/g, ''); // kod tiresiz ya da küçük harfle de aranabilsin
 function filtered() {
-  const q = fold(L.q).trim();
+  const q = fold(L.q).trim(), qk = sade(q);
   return recs.filter(r => r.kind === L.kind && (!L.ay || r.date.startsWith(L.ay)) && (L.kind !== 'talep' || !L.durum || r.durum === L.durum) &&
-    (!q || fold([r.code, r.marka, r.talepEden, r.tedarikci, r.aciklama, r.rakip, r.tip, ...(r.getirilen || []).flatMap(g => [g.tedarikci, g.aciklama])].join(' ')).includes(q)))
+    (!q || (qk && sade(r.code).includes(qk)) || fold([r.code, r.marka, r.talepEden, r.tedarikci, r.aciklama, r.rakip, r.tip, ...(r.getirilen || []).flatMap(g => [g.tedarikci, g.aciklama])].join(' ')).includes(q)))
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
 }
 function card(r) {
@@ -167,9 +168,9 @@ function vListe() {
   return `${recs.length && Date.now() - since > 14 * 864e5 ? '<p class="note">Son yedeğin üzerinden 14 günden fazla geçti. <a href="#veri">Yedek al</a></p>' : ''}
   <div class="head"><h1>Kayıtlar</h1><button class="btn" id="xls">Excel'e aktar</button></div>
   <div class="seg"><button data-lkind="talep" aria-pressed="${t}">Talepler</button><button data-lkind="sunum" aria-pressed="${!t}">Benim sunduklarım</button></div>
-  <div class="row"><input id="ara" type="search" aria-label="Ara" placeholder="Kod, marka, kişi, tedarikçi" value="${h(L.q)}" style="flex:1 1 100%">
+  <div class="row"><input id="ara" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" aria-label="Ara" placeholder="Kumaş kodu, marka, kişi, tedarikçi" value="${h(L.q)}" style="flex:1 1 100%">
   <select id="ayf" aria-label="Ay"><option value="">Tüm aylar</option>${aylar.map(a => `<option value="${a}" ${a === L.ay ? 'selected' : ''}>${ayAd(a)}</option>`).join('')}</select></div>
-  ${t ? `<div class="chips" style="margin-top:10px">${[['', 'Tümü'], ...Object.entries(DURUM)].map(([k, v]) => `<button data-durum="${k}" aria-pressed="${L.durum === k}">${v}</button>`).join('')}</div>` : ''}
+  ${t ? `<div class="chips tek">${[['', 'Tümü'], ...Object.entries(DURUM)].map(([k, v]) => `<button data-durum="${k}" aria-pressed="${L.durum === k}">${v}</button>`).join('')}</div>` : ''}
   <p class="mut" id="say" style="margin:12px 0 0"></p><div class="cards" id="cards" style="margin-top:8px"></div>`;
 }
 function vKayit(r) {
@@ -258,7 +259,6 @@ function resolve(el) {
 app.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'ara') { L.q = t.value; return listBody(); }
-  if (t.id === 'kod') { $('#kodErr').textContent = ''; return; }
   const f = t.dataset.f, x = f && resolve(t); if (!x) return;
   if (f === 'date' && !t.value) return; // ana tarih boş bırakılamaz
   if (f === 'detay' && !t.value.trim() && x.job) return;
@@ -280,9 +280,13 @@ function pick(cam, done) {
   i.style.display = 'none'; document.body.append(i);
   i.onchange = () => { done([...i.files]); i.remove(); }; i.oncancel = () => i.remove(); i.click();
 }
+app.addEventListener('keydown', e => { // tam kod yazılıp Ara'ya basılınca kumaşı aç
+  if (e.target.id !== 'ara' || e.key !== 'Enter') return; e.preventDefault();
+  const k = sade(L.q), x = k && recs.find(r => sade(r.code) === k), f = filtered();
+  if (x || f.length === 1) location.hash = '#k/' + (x || f[0]).id; else e.target.blur();
+});
 app.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target;
-  if (f.id === 'bul') return bul($('#kod').value);
   const btn = f.querySelector('.btn.pri'); if (btn.disabled) return;
   if (f.id === 'isform') return isKaydet(f, btn);
   const need = draft.kind === 'talep' ? [['talepEden', 'Talep eden'], ['marka', 'Marka'], ['tip', 'Talep tipi']] : draft.kaynak === 'Rakip marka' ? [['rakip', 'Rakip marka adı']] : [];
@@ -295,7 +299,7 @@ app.addEventListener('submit', async e => {
   btn.disabled = true; const now = Date.now();
   try {
     const r = { id: uid(), kind: o.kind, createdAt: now, updatedAt: now, date: o.date || today(), photos: o.photos, marka: (o.marka || '').trim(), tedarikci: (o.tedarikci || '').trim(), aciklama: o.aciklama || '' };
-    Object.assign(r, o.kind === 'talep' ? { talepEden: o.talepEden.trim(), gorev: o.gorev || '', tip: o.tip, durum: 'devam', karsilanma: '', getirilen: [] } : { kaynak: o.kaynak, rakip: (o.rakip || '').trim() });
+    Object.assign(r, o.kind === 'talep' ? { talepEden: o.talepEden.trim(), tip: o.tip, durum: 'devam', karsilanma: '', getirilen: [] } : { kaynak: o.kaynak, rakip: (o.rakip || '').trim() });
     await addRecord(r); recs.push(r); draft = newDraft(o.kind); await saveDraft(); render(true);
     navigator.storage?.persist?.();
     const d = dialog(`<h2>Kayıt oluşturuldu</h2><p>Kumaşın üzerine bu kodu yazın:</p><div class="big">${r.code}</div><button class="btn pri full" data-ok>Tamam</button><a class="btn full" href="#k/${r.id}">Kaydı aç</a>`);
@@ -315,13 +319,6 @@ async function isKaydet(f, btn) {
     jobs.push(...yeni); draftIs = newDraftIs();
     await saveDraftIs(); render(); toast(`${ayAd(date.slice(0, 7))} ayına kaydedildi`); navigator.storage?.persist?.();
   } catch (err) { btn.disabled = false; console.error(err); }
-}
-function bul(q) {
-  const m = q.toUpperCase().replace(/[^A-Z0-9]/g, '').match(/^([TS]?)0*(\d+)$/);
-  const x = m ? recs.filter(r => +r.code.slice(2) === +m[2] && (!m[1] || r.code[0] === m[1])) : [];
-  if (!x.length) { $('#kodErr').textContent = q.trim() ? `"${q.trim()}" koduyla kayıt bulunamadı.` : 'Kumaşın üzerindeki kodu yazın.'; return; }
-  if (x.length === 1) { location.hash = '#k/' + x[0].id; return; }
-  dialog(`<h2>Hangisi?</h2>${x.map(r => `<a class="btn full" href="#k/${r.id}"><span class="code">${h(r.code)}</span> ${h(r.kind === 'talep' ? r.marka : kaynakAd(r))}</a>`).join('')}`);
 }
 app.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
@@ -408,11 +405,11 @@ async function excel(data, name) {
   }
   const T = data.talep, S = data.sunum, I = data.is;
   if (T?.length) {
-    await sheet('Talepler', [['Kod', 10, r => r.code], ['Talep Tarihi', 13, r => xd(r.date)], ['Talep Eden', 20, r => r.talepEden], ['Görevi', 12, r => r.gorev], ['Marka', 18, r => r.marka], ['Talep Tipi', 13, r => r.tip], ['Talep Durumu', 15, r => DURUM[r.durum]], ['Karşılanma Tarihi', 18, r => xd(r.karsilanma)], ['Tedarikçi', 22, r => r.tedarikci], ['Açıklama', 36, r => r.aciklama], ['Getirilen Sayısı', 16, r => r.getirilen.length]], T);
+    await sheet('Talepler', [['Kod', 14, r => r.code], ['Talep Tarihi', 13, r => xd(r.date)], ['Talep Eden', 20, r => r.talepEden], ['Marka', 18, r => r.marka], ['Talep Tipi', 13, r => r.tip], ['Talep Durumu', 15, r => DURUM[r.durum]], ['Karşılanma Tarihi', 18, r => xd(r.karsilanma)], ['Tedarikçi', 22, r => r.tedarikci], ['Açıklama', 36, r => r.aciklama], ['Getirilen Sayısı', 16, r => r.getirilen.length]], T);
     const g = T.flatMap(r => r.getirilen.map((x, i) => ({ ...x, r, i: i + 1 })));
-    if (g.length) await sheet('Getirilenler', [['Talep Kodu', 12, x => x.r.code], ['Sıra', 7, x => x.i], ['Marka', 18, x => x.r.marka], ['Talep Eden', 20, x => x.r.talepEden], ['Cinsi', 11, x => x.cins], ['Tedarikçi', 22, x => x.tedarikci], ['Geliş Tarihi', 13, x => xd(x.date)], ['Açıklama', 36, x => x.aciklama]], g);
+    if (g.length) await sheet('Getirilenler', [['Talep Kodu', 14, x => x.r.code], ['Sıra', 7, x => x.i], ['Marka', 18, x => x.r.marka], ['Talep Eden', 20, x => x.r.talepEden], ['Cinsi', 11, x => x.cins], ['Tedarikçi', 22, x => x.tedarikci], ['Geliş Tarihi', 13, x => xd(x.date)], ['Açıklama', 36, x => x.aciklama]], g);
   }
-  if (S?.length) await sheet('Benim Sunduklarım', [['Kod', 10, r => r.code], ['Tarih', 13, r => xd(r.date)], ['Kaynak', 14, r => r.kaynak], ['Rakip Marka / Yer', 22, r => r.rakip], ['Sunulan Marka / Ekip', 22, r => r.marka], ['Tedarikçi', 22, r => r.tedarikci], ['Açıklama', 36, r => r.aciklama]], S);
+  if (S?.length) await sheet('Benim Sunduklarım', [['Kod', 14, r => r.code], ['Tarih', 13, r => xd(r.date)], ['Kaynak', 14, r => r.kaynak], ['Rakip Marka / Yer', 22, r => r.rakip], ['Sunulan Marka / Ekip', 22, r => r.marka], ['Tedarikçi', 22, r => r.tedarikci], ['Açıklama', 36, r => r.aciklama]], S);
   if (I?.length) await sheet('İyi İş Örnekleri', [['Yıl', 8, j => +j.date.slice(0, 4)], ['Ay', 12, j => AYLAR[+j.date.slice(5, 7) - 1]], ['Aksiyon Detay', 80, j => j.detay]], I);
   giveFile(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${name}${/\d$/.test(name) ? '' : '-' + today()}.xlsx`);
 }
@@ -420,7 +417,7 @@ async function excel(data, name) {
 /* ---------- Yedek: her satır bir kayıt ---------- */
 async function yedek() {
   const parts = [JSON.stringify({ t: 'kumas-talep-yedek', v: 1 }) + '\n'];
-  for (const m of ['sayacT', 'sayacS']) { const x = await get('meta', m); if (x) parts.push(JSON.stringify({ t: 'meta', d: x }) + '\n'); }
+  for (const x of await all('meta')) { if (x.id.startsWith('sayac')) parts.push(JSON.stringify({ t: 'meta', d: x }) + '\n'); }
   const ids = [...recs.flatMap(recPhotos), ...jobs.flatMap(j => j.photos)];
   for (const id of ids) { const p = await get('photos', id); if (p) parts.push(new Blob([JSON.stringify({ t: 'photo', id, full: await b64(p.full), thumb: await b64(p.thumb) }) + '\n'])); }
   recs.forEach(d => parts.push(JSON.stringify({ t: 'rec', d }) + '\n')); jobs.forEach(d => parts.push(JSON.stringify({ t: 'job', d }) + '\n'));

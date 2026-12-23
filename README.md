@@ -25,6 +25,8 @@ Kayıt girmeye ana ekrandaki simgeden başlayın. iPhone'da Safari'de girilen ka
 
 ## Kodlar
 
-`T-0001` gelen talepler, `S-0001` sizin sunduklarınız içindir. Aramada `T-0001`, `t1` veya yalnızca `1` yazılabilir.
+Kod düzeni: `harf-yıl-ay-sıra`, örneğin `M-26-12-001`. Harfler: `M` metraj, `K` kartela, `N` numune topu, `T` tarafımca sunulan. Sıra her harf ve ay için 001'den başlar. Yıl ve ay, kaydın tarihinden alınır.
+
+Kumaşı bulmak için Liste sekmesindeki aramaya kodu yazın (`m2612001` de olur).
 
 Excel dosyaları [ExcelJS](https://github.com/exceljs/exceljs) (MIT) ile oluşturulur.
