@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '5'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '6'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -152,8 +152,8 @@ function filtered() {
 function card(r) {
   const n = r.getirilen?.length;
   const sub = r.kind === 'talep' ? [r.talepEden, r.tip, trDate(r.date)] : [r.marka && `Sunulan: ${r.marka}`, trDate(r.date)];
-  return `<article class="card" data-scope="rec:${r.id}"><a class="top" href="#k/${r.id}">${thumb(recPhotos(r)[0])}<div><span class="code">${h(r.code)}</span>
-  <b>${h(r.kind === 'talep' ? r.marka : kaynakAd(r))}</b><span class="mut">${h(sub.filter(Boolean).join(', '))}${n ? `<br>${n} kumaş/kartela getirildi` : ''}${r.tedarikci ? `<br>Tedarikçi: ${h(r.tedarikci)}` : ''}</span></div></a>${r.kind === 'talep' ? quick(r) : ''}</article>`;
+  return `<article class="card"><a class="top" href="#k/${r.id}">${thumb(recPhotos(r)[0])}<div><span class="code">${h(r.code)}</span>
+  <b>${h(r.kind === 'talep' ? r.marka : kaynakAd(r))}</b><span class="mut">${h(sub.filter(Boolean).join(', '))}${n ? `<br>${n} kumaş/kartela getirildi` : ''}${r.tedarikci ? `<br>Tedarikçi: ${h(r.tedarikci)}` : ''}</span></div></a><div class="alt">${r.kind === 'talep' ? `<span class="st" data-s="${r.durum}">${DURUM[r.durum]}</span>` : ''}<button class="btn del" data-delrec="${r.id}" aria-label="${h(r.code)} kaydını sil">Sil</button></div></article>`;
 }
 function listBody() {
   const x = filtered();
@@ -183,7 +183,7 @@ function vKayit(r) {
   ${photos(g.photos, 'Görseller')}${chips(g, 'cins', 'Ne getirdim?', ['Kartela', 'Kumaş'], g.id)}${text(g, 'tedarikci', 'Tedarikçi ismi', { list: 'tedarikci' })}${date(g.date, 'date', 'Geliş tarihi')}${text(g, 'aciklama', 'Açıklama', { area: 1, opt: 1 })}</section>`).join('')}</div>
   <button class="btn full" data-addget style="margin-top:12px">Kumaş / kartela ekle</button><h2>Talep sonucu</h2>` : ''}
   <div data-scope="rec:${r.id}">${sonFields(r)}</div>
-  <p class="mut">Değişiklikler yazdıkça kaydedilir.</p><button class="btn del full" data-delrec>Kaydı sil</button>`;
+  <p class="mut">Değişiklikler yazdıkça kaydedilir.</p><button class="btn del full" data-delrec="${r.id}">Kaydı sil</button>`;
 }
 const isFields = o => text(o, 'detay', 'Aksiyon Detay', { area: 1 }) + photos(o.photos, 'Görsel ekle');
 // ay: '2026-12' tek ay, '2026' o yılın tüm ayları, '' tüm kayıtlar
@@ -338,7 +338,7 @@ app.addEventListener('click', async e => {
   else if ('geri' in d) { if (depth) history.back(); else location.hash = location.hash.startsWith('#i') ? '#isler' : '#liste'; }
   else if ('addget' in d) { const r = recs.find(x => x.id === recId); r.getirilen.push({ id: uid(), cins: 'Kartela', tedarikci: '', aciklama: '', date: today(), photos: [] }); await saveRec(r); render(); app.querySelector('.cards .card:last-child').scrollIntoView({ block: 'start' }); }
   else if (d.delget) { const r = recs.find(x => x.id === recId), g = r.getirilen.find(x => x.id === d.delget); if (await ask('Bu getirilen silinsin mi?', 'Bilgileri ve görselleri kalıcı olarak silinir.')) { r.getirilen = r.getirilen.filter(x => x !== g); await saveRec(r); await dropPhotos(g.photos); render(); } }
-  else if ('delrec' in d) { const r = recs.find(x => x.id === recId); if (await ask(`${r.code} silinsin mi?`, 'Kayıt ve tüm görselleri kalıcı olarak silinir.')) { await del('records', r.id); recs = recs.filter(x => x !== r); await dropPhotos(recPhotos(r)); location.replace('#liste'); toast('Kayıt silindi'); } }
+  else if (d.delrec) { const r = recs.find(x => x.id === d.delrec); if (await ask(`${r.code} silinsin mi?`, 'Kayıt ve tüm görselleri kalıcı olarak silinir.')) { await del('records', r.id); recs = recs.filter(x => x !== r); await dropPhotos(recPhotos(r)); if (recId) location.replace('#liste'); else render(); toast('Kayıt silindi'); } }
   else if ('deljob' in d) { const j = jobs.find(x => x.id === recId); if (await ask('Bu iyi iş silinsin mi?', 'Kayıt ve görselleri kalıcı olarak silinir.')) { await del('jobs', j.id); jobs = jobs.filter(x => x !== j); await dropPhotos(j.photos); location.replace('#isler'); toast('Kayıt silindi'); } }
   else if (b.id === 'tumu') { ay = ''; render(); }
   else if (d.look) view(d.look);
