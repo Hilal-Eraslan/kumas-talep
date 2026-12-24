@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '17'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '18'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -138,10 +138,25 @@ const CAM = '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"
 const serit = (ids, ad = 'Kumaş görseli') => `<div class="f gorsel"><span>${ad}</span><div class="serit${ids.length ? ' var' : ''}">
   <button type="button" data-pick="cam">${ikon(CAM)}${ids.length ? 'Çek' : 'Fotoğraf çek'}</button><button type="button" data-pick="gal">${ikon(GAL)}${ids.length ? 'Galeri' : 'Galeriden seç'}</button>
   ${ids.map((i, n) => `<button type="button" class="foto" data-view="${i}" aria-label="${n + 1}. görseli büyüt">${thumb(i)}</button>`).join('')}</div></div>`;
+/* Talep elde kumaşla, linkle ya da sözlü gelebilir */
+const GELIS = ['Kumaş', 'Link', 'Sözlü'], gelis = o => o.gelis || 'Kumaş';
+function linkUrl(v) { // paylaşım metninin içinden bağlantıyı bulur; yalnızca http/https açılır
+  const m = String(v || '').match(/https?:\/\/[^\s<>"']+/i) || String(v || '').trim().match(/^(?:[\w-]+\.)+[a-z]{2,}(?:[/?#]\S*)?$/i);
+  if (!m) return ''; try { return new URL(/^https?:/i.test(m[0]) ? m[0] : 'https://' + m[0]).href; } catch { return ''; }
+}
+const linkAd = v => { const u = linkUrl(v); return u ? new URL(u).hostname.replace(/^www\./, '') : ''; };
+const gelisSec = (o, scope) => `<div class="ikili gelis" role="radiogroup" aria-label="Talep nasıl geldi?">${GELIS.map(v => `<label><input type="radio" name="${scope}-gelis" data-f="gelis" value="${v}" ${gelis(o) === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div>`;
+function talepKaynak(o, ad) {
+  const g = gelis(o); if (g === 'Kumaş') return serit(o.photos, ad);
+  const u = linkUrl(o.link), ek = serit(o.photos, '').replace('<span></span>', '').replace('f gorsel', 'ek');
+  return `<div class="f gorsel ${g === 'Link' ? 'link' : 'sozlu'}"><span>${g === 'Link' ? 'Talep linki' : 'Sözlü talep'}</span>${g === 'Link'
+    ? `<div class="ust"><input data-f="link" value="${h(o.link)}" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Linki buraya yapıştırın" aria-label="Talep linki"><a class="btn ac" target="_blank" rel="noopener noreferrer" ${u ? `href="${h(u)}"` : 'hidden'}>Aç</a></div>`
+    : `<textarea data-f="sozlu" placeholder="Ne istendiğini yazın" aria-label="Sözlü talep">${h(o.sozlu)}</textarea>`}${ek}</div>`;
+}
 function vYeni() {
   dayShown = today(); const d = simdiki(), t = d.kind === 'talep';
-  return `<h1>${t ? 'Yeni talep' : 'Sunduğum kumaş'}</h1>
-  <form id="yeni" data-scope="draft" novalidate>${serit(d.photos)}
+  return `<div class="bas" data-scope="draft"><h1>${t ? 'Yeni talep' : 'Sunduğum kumaş'}</h1>${t ? gelisSec(d, 'd') : ''}</div>
+  <form id="yeni" data-scope="draft" novalidate>${t ? talepKaynak(d) : serit(d.photos)}
   ${t ? talepFields(d, 'd') : sunumFields(d, 'd')}${aciklama(d)}
   <div id="hata" class="err" role="alert"></div>
   <button class="btn pri full">Kaydet ve kod oluştur</button></form>`;
@@ -150,15 +165,17 @@ const sade = s => fold(s).replace(/[^a-z0-9]/g, ''); // kod tiresiz ya da küç�
 function filtered() {
   const q = fold(L.q).trim(), qk = sade(q);
   return recs.filter(r => r.kind === L.kind && (!L.ay || r.date.startsWith(L.ay)) && (L.kind !== 'talep' || !L.durum || r.durum === L.durum) &&
-    (!q || (qk && sade(r.code).includes(qk)) || fold([r.code, r.marka, r.talepEden, r.tedarikci, r.aciklama, r.model, r.kaynak === KENDI ? KENDI : r.rakip, r.tip, ...(r.getirilen || []).flatMap(g => [g.tedarikci, g.aciklama])].join(' ')).includes(q)))
+    (!q || (qk && sade(r.code).includes(qk)) || fold([r.code, r.marka, r.talepEden, r.tedarikci, r.aciklama, r.link, r.sozlu, r.model, r.kaynak === KENDI ? KENDI : r.rakip, r.tip, ...(r.getirilen || []).flatMap(g => [g.tedarikci, g.aciklama])].join(' ')).includes(q)))
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
 }
 const COP = '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>';
 function card(r) {
   const t = r.kind === 'talep', n = r.getirilen?.filter(getDolu).length, ted = tedAd(r), mdl = (r.model || '').trim();
   const gun = trDate(r.date).replace(/\.20(\d\d)$/, '.$1'), alt = t ? [r.talepEden, r.tip, gun] : [r.marka, gun];
-  return `<article class="kayit"><a href="#k/${r.id}">${thumb(recPhotos(r)[0])}<div><span class="code">${h(r.code)}</span><b>${h(t ? r.marka : kaynakAd(r))}</b>
-  <small>${h(alt.filter(Boolean).join(', '))}</small>${n || ted ? `<small>${n ? `${n} getirilen` : 'Tedarikçi'}${ted ? `: ${h(ted)}` : ''}</small>` : ''}${mdl ? `<small class="uretim">Üretimde: ${h(mdl)}</small>` : ''}</div></a>
+  const g = t ? gelis(r) : 'Kumaş', ilk = recPhotos(r)[0], bilgi = g === 'Link' ? `Link: ${linkAd(r.link)}` : g === 'Sözlü' ? `Sözlü: ${r.sozlu || ''}` : '';
+  const kucuk = ilk || g === 'Kumaş' ? thumb(ilk) : `<span class="simge">${ikon(g === 'Link' ? '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5"/><path d="M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/>' : '<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/>')}</span>`;
+  return `<article class="kayit"><a href="#k/${r.id}">${kucuk}<div><span class="code">${h(r.code)}</span><b>${h(t ? r.marka : kaynakAd(r))}</b>
+  <small>${h(alt.filter(Boolean).join(', '))}</small>${bilgi ? `<small>${h(bilgi)}</small>` : ''}${n || ted ? `<small>${n ? `${n} getirilen` : 'Tedarikçi'}${ted ? `: ${h(ted)}` : ''}</small>` : ''}${mdl ? `<small class="uretim">Üretimde: ${h(mdl)}</small>` : ''}</div></a>
   <div class="yan">${t ? `<span class="st" data-s="${r.durum}">${DURUM[r.durum]}</span>` : ''}<button data-delrec="${r.id}" aria-label="${h(r.code)} kaydını sil">${ikon(COP)}</button></div></article>`;
 }
 function listBody() {
@@ -200,7 +217,7 @@ function vKayit(r) {
   const t = r.kind === 'talep';
   if (t && !r.getirilen.length) r.getirilen.push(yeniGet(r)); // ilk kutu hazır gelir, bilgi girilince kaydedilir
   return `<div class="head"><button class="btn" data-geri>Geri</button><span class="code">${h(r.code)}</span></div>
-  <div data-scope="rec:${r.id}">${serit(r.photos, t ? 'Talep edilen kumaş' : 'Kumaş görseli')}
+  <div data-scope="rec:${r.id}">${t ? gelisSec(r, 'r') + talepKaynak(r, 'Talep edilen kumaş') : serit(r.photos)}
   ${t ? quick(r) + (r.durum === 'tamam' || r.model ? `<div style="margin-top:14px">${model(r)}</div>` : '') + '<h2>Talep bilgileri</h2>' + talepFields(r, 'r') : model(r) + sunumFields(r, 'r')}</div>
   ${t ? `<h2>Getirdiğim kumaş ve kartelalar</h2><div class="cards" style="margin-top:0">${r.getirilen.map(g => tedarikciKart(r, g)).join('')}</div>
   <button class="btn full" data-addget style="margin:10px 0 20px">+ Tedarikçi ekle</button>` : ''}
@@ -287,7 +304,8 @@ app.addEventListener('input', e => {
   if (f === 'detay' && !t.value.trim() && x.job) return;
   x.o[f] = t.value; t.classList.remove('bad'); x.save();
   if (f === 'durum') t.dataset.s = t.value;
-  if (f === 'kaynak' || f === 'durum') render();
+  if (f === 'kaynak' || f === 'durum' || f === 'gelis') render();
+  if (f === 'link') { const a = t.nextElementSibling, u = linkUrl(t.value); a.hidden = !u; if (u) a.href = u; else a.removeAttribute('href'); }
 });
 app.addEventListener('change', e => {
   const t = e.target;
@@ -314,20 +332,23 @@ app.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target;
   const btn = f.querySelector('.btn.pri'); if (btn.disabled) return;
   if (f.id === 'isform') return isKaydet(f, btn);
-  const o = simdiki(), need = o.kind === 'talep' ? [['talepEden', 'Talep eden'], ['marka', 'Marka'], ['tip', 'Talep tipi']] : o.kaynak === 'Rakip marka' ? [['rakip', 'Rakip marka adı']] : [];
+  const o = simdiki(), need = o.kind === 'talep' ? [...(gelis(o) === 'Link' ? [['link', 'Talep linki']] : gelis(o) === 'Sözlü' ? [['sozlu', 'Sözlü talep']] : []), ['talepEden', 'Talep eden'], ['marka', 'Marka'], ['tip', 'Talep tipi']] : o.kaynak === 'Rakip marka' ? [['rakip', 'Rakip marka adı']] : [];
   const miss = need.filter(([k]) => !String(o[k] || '').trim());
   if (miss.length) {
     $('#hata').textContent = `Eksik bilgi: ${miss.map(m => m[1]).join(', ')}`;
     miss.forEach(([k]) => f.querySelector(`[data-f="${k}"]:not([type=radio])`)?.classList.add('bad'));
     f.querySelector(`[data-f="${miss[0][0]}"]`).focus(); return;
   }
+  if (o.kind === 'talep' && gelis(o) === 'Link' && !linkUrl(o.link)) {
+    $('#hata').textContent = 'Bu bir link gibi görünmüyor, adresi kontrol edin.'; const i = f.querySelector('[data-f=link]'); i.classList.add('bad'); i.focus(); return;
+  }
   btn.disabled = true; const now = Date.now();
   try {
     const r = { id: uid(), kind: o.kind, createdAt: now, updatedAt: now, date: o.date || today(), photos: o.photos, marka: (o.marka || '').trim(), tedarikci: '', aciklama: o.aciklama || '' };
-    Object.assign(r, o.kind === 'talep' ? { talepEden: o.talepEden.trim(), tip: o.tip, durum: 'devam', karsilanma: '', getirilen: [] } : { kaynak: o.kaynak, rakip: o.kaynak === KENDI ? '' : (o.rakip || '').trim() });
+    Object.assign(r, o.kind === 'talep' ? { talepEden: o.talepEden.trim(), gelis: gelis(o), link: gelis(o) === 'Link' ? o.link.trim() : '', sozlu: gelis(o) === 'Sözlü' ? o.sozlu.trim() : '', tip: o.tip, durum: 'devam', karsilanma: '', getirilen: [] } : { kaynak: o.kaynak, rakip: o.kaynak === KENDI ? '' : (o.rakip || '').trim() });
     await addRecord(r); recs.push(r); drafts[o.kind] = newDraft(o.kind); await saveDraft(drafts[o.kind]); render(true);
     navigator.storage?.persist?.();
-    const d = dialog(`<h2>Kayıt oluşturuldu</h2><p>Kumaşın üzerine bu kodu yazın:</p><div class="big">${r.code}</div><button class="btn pri full" data-ok>Tamam</button><a class="btn full" href="#k/${r.id}">Kaydı aç</a>`);
+    const d = dialog(`<h2>Kayıt oluşturuldu</h2><p>${r.kind === 'talep' && r.gelis !== 'Kumaş' ? 'Talebin kodu:' : 'Kumaşın üzerine bu kodu yazın:'}</p><div class="big">${r.code}</div><button class="btn pri full" data-ok>Tamam</button><a class="btn full" href="#k/${r.id}">Kaydı aç</a>`);
     d.querySelector('[data-ok]').onclick = () => d.close();
   } catch (err) { btn.disabled = false; toast('Kaydedilemedi, tekrar deneyin'); console.error(err); }
 });
@@ -423,7 +444,7 @@ async function excel(data, name) {
     const hd = ws.getRow(1); hd.height = 24; hd.eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F5A66' } }; c.alignment = { vertical: 'middle' }; });
     for (const [i, r] of rows.entries()) {
       const row = ws.addRow(cols.map(c => c[2](r) ?? '')); if (r.photos.length) row.height = 88;
-      row.eachCell({ includeEmpty: true }, c => { c.alignment = { vertical: 'middle', wrapText: true }; if (c.value instanceof Date) { c.numFmt = 'dd.mm.yyyy'; c.alignment.horizontal = 'left'; } });
+      row.eachCell({ includeEmpty: true }, c => { c.alignment = { vertical: 'middle', wrapText: true }; if (c.value instanceof Date) { c.numFmt = 'dd.mm.yyyy'; c.alignment.horizontal = 'left'; } if (c.value?.hyperlink) c.font = { color: { argb: 'FF0563C1' }, underline: true }; });
       for (const [k, id] of r.photos.entries()) {
         const p = await get('photos', id); if (!p) continue;
         const bmp = await createImageBitmap(p.thumb), s = 108 / Math.max(bmp.width, bmp.height);
@@ -434,7 +455,7 @@ async function excel(data, name) {
   }
   const T = data.talep, S = data.sunum, I = data.is;
   if (T?.length) {
-    await sheet('Talepler', [['Kod', 14, r => r.code], ['Talep Tarihi', 13, r => xd(r.date)], ['Talep Eden', 20, r => r.talepEden], ['Marka', 18, r => r.marka], ['Talep Tipi', 13, r => r.tip], ['Talep Durumu', 15, r => DURUM[r.durum]], ['Karşılanma Tarihi', 18, r => xd(r.karsilanma)], ['Üretim Model Adı', 22, r => r.model], ['Tedarikçi', 26, tedAd], ['Açıklama', 36, r => r.aciklama], ['Getirilen Sayısı', 16, r => r.getirilen.filter(getDolu).length]], T);
+    await sheet('Talepler', [['Kod', 14, r => r.code], ['Talep Tarihi', 13, r => xd(r.date)], ['Talep Eden', 20, r => r.talepEden], ['Marka', 18, r => r.marka], ['Talep Tipi', 13, r => r.tip], ['Talep Şekli', 12, gelis], ['Link / Sözlü Talep', 40, r => gelis(r) === 'Sözlü' ? r.sozlu : gelis(r) === 'Link' ? (linkUrl(r.link) ? { text: linkUrl(r.link), hyperlink: linkUrl(r.link) } : r.link) : ''], ['Talep Durumu', 15, r => DURUM[r.durum]], ['Karşılanma Tarihi', 18, r => xd(r.karsilanma)], ['Üretim Model Adı', 22, r => r.model], ['Tedarikçi', 26, tedAd], ['Açıklama', 36, r => r.aciklama], ['Getirilen Sayısı', 16, r => r.getirilen.filter(getDolu).length]], T);
     const g = T.flatMap(r => r.getirilen.filter(getDolu).map((x, i) => ({ ...x, r, i: i + 1 })));
     if (g.length) await sheet('Getirilenler', [['Talep Kodu', 14, x => x.r.code], ['Sıra', 7, x => x.i], ['Marka', 18, x => x.r.marka], ['Talep Eden', 20, x => x.r.talepEden], ['Cinsi', 11, x => x.cins], ['Tedarikçi', 22, x => x.tedarikci], ['Geliş Tarihi', 13, x => xd(x.date)], ['Açıklama', 36, x => x.aciklama]], g);
   }

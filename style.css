@@ -97,3 +97,11 @@ dialog::backdrop{background:#0009}dialog h2{margin:0 0 8px;font-size:19px}dialog
 .kayit b,.kayit small{padding-right:34px}.liste .btn.tumu{padding-inline:12px}
 .altbar{position:sticky;bottom:calc(57px + env(safe-area-inset-bottom));display:flex;gap:10px;margin:0 -16px;padding:10px 16px;background:var(--bg);border-top:1px solid var(--line);z-index:4}.altbar .btn{flex:1}.altbar .pri{flex:2}
 .detay{padding-bottom:calc(57px + env(safe-area-inset-bottom))}body:has(.detay) #toast{bottom:calc(140px + env(safe-area-inset-bottom))}
+/* Kumaş / Link / Sözlü */
+.bas{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}.giris .bas h1{margin:0;white-space:nowrap}
+.gelis{margin:0;background:var(--card)}.giris .gelis span{padding:7px 11px}.detay .gelis{margin-bottom:12px}
+.gorsel .ust{flex:none}.gorsel .ac{width:auto;padding:0 14px}.ac[hidden]{display:none}
+.ek{margin-top:8px}.ek .serit{height:100%}.ek .serit button:not(.foto){display:flex;align-items:center;justify-content:center;font-size:14px}.ek .serit svg{width:22px;height:22px}.ek .serit.var button:not(.foto){flex:0 0 92px}
+.giris .ek{flex:1;min-height:52px}.giris .sozlu .ek{flex:0 0 52px}.giris .sozlu textarea{flex:1;height:auto;min-height:48px;resize:none}.detay .ek .serit{height:64px}
+.simge{width:62px;height:68px;flex:none;display:grid;place-items:center;background:var(--soft);color:var(--pri);border-radius:8px}.simge svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media(max-height:690px){.giris textarea[data-f=aciklama]{height:46px;min-height:46px}.giris .f{margin-bottom:8px}.giris .sozlu .ek{flex-basis:44px;min-height:44px}.giris .link .ek{min-height:44px}}
