@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '20'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '21'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -165,7 +165,7 @@ function vYeni() {
 const sade = s => fold(s).replace(/[^a-z0-9]/g, ''); // kod tiresiz ya da küçük harfle de aranabilsin
 function filtered() {
   const q = fold(L.q).trim(), qk = sade(q);
-  return recs.filter(r => r.kind === L.kind && (!L.ay || r.date.startsWith(L.ay)) && (L.kind !== 'talep' || !L.durum || r.durum === L.durum) &&
+  return recs.filter(r => r.kind === L.kind && (!L.ay || r.date.startsWith(L.ay)) && (L.durum === 'uretim' ? (r.model || '').trim() : L.kind !== 'talep' || !L.durum || r.durum === L.durum) &&
     (!q || (qk && sade(r.code).includes(qk)) || fold([r.code, r.marka, r.talepEden, r.kime, r.tedarikci, r.aciklama, r.link, r.sozlu, r.model, r.kaynak, r.rakip, r.tip, ...(r.getirilen || []).flatMap(g => [g.tedarikci, g.aciklama])].join(' ')).includes(q)))
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
 }
@@ -189,7 +189,7 @@ function vListe() {
   const since = lastBackup || Math.min(...recs.map(r => r.createdAt));
   return `${recs.length && Date.now() - since > 14 * 864e5 ? '<p class="note">Son yedeğin üzerinden 14 günden fazla geçti. <a href="#veri">Yedek al</a></p>' : ''}
   <div class="ust-sira"><div class="seg"><button data-lkind="talep" aria-pressed="${t}">Talepler (${top('talep')})</button><button data-lkind="sunum" aria-pressed="${!t}">Sunduğum (${top('sunum')})</button></div><button class="btn" id="xls" aria-label="Excel'e aktar">Excel</button></div>
-  <div class="suz">${yilAy(L.ay, 'l', 2)}${t ? `<select id="ldurum" aria-label="Talep durumu"><option value="">Durum</option>${Object.entries({ devam: 'Devam eden', tamam: 'Tamamlanan', iptal: 'İptal' }).map(([k, v]) => `<option value="${k}" ${L.durum === k ? 'selected' : ''}>${v}</option>`).join('')}</select>` : ''}</div>
+  <div class="suz">${yilAy(L.ay, 'l', 2)}<select id="ldurum" aria-label="Durum"><option value="">Durum</option>${Object.entries({ ...(t && { devam: 'Devam eden', tamam: 'Tamamlanan', iptal: 'İptal' }), uretim: 'Üretimde' }).map(([k, v]) => `<option value="${k}" ${L.durum === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
   <div class="suz"><input id="ara" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" aria-label="Ara" placeholder="Kod, marka, kişi, tedarikçi ara" value="${h(L.q)}"><button class="btn" id="ltumu">Tümü</button></div>
   <div id="cards"></div>`;
 }
