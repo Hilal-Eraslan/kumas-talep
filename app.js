@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '23'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '24'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -214,7 +214,7 @@ const ikon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const CINS = ['Kartela', 'Metraj', 'Numune topu'];
 // Üretime dönüş ayrı işaretlenir; model adı yazılmış olması üretime döndüğü anlamına gelmez
 const uretimde = r => r.uretim === 'Evet';
-const model = r => `<div class="row">${text(r, 'model', 'Model adı', { list: 'model' })}<div class="f"><span>Üretime döndü mü?</span><div class="ikili" role="radiogroup" aria-label="Üretime döndü mü?" style="margin:0">${['Hayır', 'Evet'].map(v => `<label><input type="radio" name="uretim" data-f="uretim" value="${v}" ${(r.uretim || 'Hayır') === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div></div>`;
+const model = r => `<div class="row"><div class="f"><span>Üretime döndü mü?</span><div class="ikili" role="radiogroup" aria-label="Üretime döndü mü?" style="margin:0">${['Hayır', 'Evet'].map(v => `<label><input type="radio" name="uretim" data-f="uretim" value="${v}" ${(r.uretim || 'Hayır') === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div>${uretimde(r) || (r.model || '').trim() ? text(r, 'model', 'Model adı', { list: 'model', opt: 1 }) : ''}</div>`;
 const yeniGet = r => ({ id: uid(), cins: r.tip, tedarikci: '', aciklama: '', date: today(), photos: [] });
 const getDolu = g => g.tedarikci.trim() || g.aciklama.trim() || g.photos.length; // boş kutular sayılmaz ve aktarılmaz
 const tedarikciKart = (r, g) => `<section class="card ted" data-scope="get:${r.id}:${g.id}">
@@ -323,7 +323,7 @@ app.addEventListener('input', e => {
   if (YAZIM[f] && !e.isComposing) duzelt(t); // klavye kelimeyi tamamlarken karışma, bitince düzelt
   x.o[f] = yazim(f, t.value); t.classList.remove('bad'); x.save();
   if (f === 'durum') t.dataset.s = t.value;
-  if (f === 'kaynak' || f === 'durum' || f === 'gelis') render();
+  if (f === 'kaynak' || f === 'durum' || f === 'gelis' || f === 'uretim') render();
   if (f === 'link') { const a = t.nextElementSibling, u = linkUrl(t.value); a.hidden = !u; if (u) a.href = u; else a.removeAttribute('href'); }
 });
 for (const olay of ['compositionend', 'focusout']) app.addEventListener(olay, e => { if (YAZIM[e.target.dataset?.f]) duzelt(e.target); });
