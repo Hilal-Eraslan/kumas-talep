@@ -103,3 +103,4 @@ dialog::backdrop{background:#0009}dialog h2{margin:0 0 8px;font-size:19px}dialog
 .kayit small{display:block;font-size:13px;line-height:1.45;color:var(--mut)}.kayit .code{font-size:13px;color:var(--pri);margin-right:8px}.kayit small.uretim{color:var(--tamam);font-weight:650}
 .kayit .st{flex:none;padding:2px 7px;border-radius:6px;font-size:12px;font-weight:650;line-height:1.4}
 .cop{width:44px;height:48px;flex:none;display:grid;place-items:center;border:0;background:none;color:var(--mut);cursor:pointer}.cop svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.suz #ldurum{flex-grow:1.75}.ikili{background:var(--card)}

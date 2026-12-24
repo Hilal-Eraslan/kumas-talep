@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '21'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '22'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -165,7 +165,7 @@ function vYeni() {
 const sade = s => fold(s).replace(/[^a-z0-9]/g, ''); // kod tiresiz ya da küçük harfle de aranabilsin
 function filtered() {
   const q = fold(L.q).trim(), qk = sade(q);
-  return recs.filter(r => r.kind === L.kind && (!L.ay || r.date.startsWith(L.ay)) && (L.durum === 'uretim' ? (r.model || '').trim() : L.kind !== 'talep' || !L.durum || r.durum === L.durum) &&
+  return recs.filter(r => r.kind === L.kind && (!L.ay || r.date.startsWith(L.ay)) && (L.durum === 'uretim' ? uretimde(r) : L.kind !== 'talep' || !L.durum || r.durum === L.durum) &&
     (!q || (qk && sade(r.code).includes(qk)) || fold([r.code, r.marka, r.talepEden, r.kime, r.tedarikci, r.aciklama, r.link, r.sozlu, r.model, r.kaynak, r.rakip, r.tip, ...(r.getirilen || []).flatMap(g => [g.tedarikci, g.aciklama])].join(' ')).includes(q)))
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
 }
@@ -174,7 +174,7 @@ function card(r) {
   const t = r.kind === 'talep', g = gelis(r), ilk = recPhotos(r)[0], mdl = (r.model || '').trim(), gun = trDate(r.date).replace(/\.20(\d\d)$/, '.$1');
   const kucuk = ilk || g === 'Kumaş' ? thumb(ilk) : `<span class="simge">${ikon(g === 'Link' ? '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5"/><path d="M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/>' : '<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/>')}</span>`;
   return `<article class="kayit"><a href="#k/${r.id}">${kucuk}<div><div class="ilk"><b>${h(t ? r.marka : kaynakAd(r))}</b>${t ? `<span class="st" data-s="${r.durum}">${DURUM[r.durum]}</span>` : ''}</div>
-  <small><span class="code">${h(r.code)}</span>${h([...(t ? [r.talepEden] : [r.kime, r.marka]), gun].filter(Boolean).join(', '))}</small>${mdl ? `<small class="uretim">Üretimde: ${h(mdl)}</small>` : ''}</div></a>
+  <small><span class="code">${h(r.code)}</span>${h([...(t ? [r.talepEden] : [r.kime, r.marka]), gun].filter(Boolean).join(', '))}</small>${uretimde(r) ? `<small class="uretim">Üretime döndü${mdl ? `: ${h(mdl)}` : ''}</small>` : mdl ? `<small>Model: ${h(mdl)}</small>` : ''}</div></a>
   <button class="cop" data-delrec="${r.id}" aria-label="${h(r.code)} kaydını sil">${ikon(COP)}</button></article>`;
 }
 function listBody() {
@@ -189,13 +189,15 @@ function vListe() {
   const since = lastBackup || Math.min(...recs.map(r => r.createdAt));
   return `${recs.length && Date.now() - since > 14 * 864e5 ? '<p class="note">Son yedeğin üzerinden 14 günden fazla geçti. <a href="#veri">Yedek al</a></p>' : ''}
   <div class="ust-sira"><div class="seg"><button data-lkind="talep" aria-pressed="${t}">Talepler (${top('talep')})</button><button data-lkind="sunum" aria-pressed="${!t}">Sunduğum (${top('sunum')})</button></div><button class="btn" id="xls" aria-label="Excel'e aktar">Excel</button></div>
-  <div class="suz">${yilAy(L.ay, 'l', 2)}<select id="ldurum" aria-label="Durum"><option value="">Durum</option>${Object.entries({ ...(t && { devam: 'Devam eden', tamam: 'Tamamlanan', iptal: 'İptal' }), uretim: 'Üretimde' }).map(([k, v]) => `<option value="${k}" ${L.durum === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+  <div class="suz">${yilAy(L.ay, 'l', 2)}<select id="ldurum" aria-label="Durum"><option value="">Durum</option>${Object.entries({ ...(t && { devam: 'Devam eden', tamam: 'Tamamlanan', iptal: 'İptal' }), uretim: 'Üretime dönen' }).map(([k, v]) => `<option value="${k}" ${L.durum === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
   <div class="suz"><input id="ara" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" aria-label="Ara" placeholder="Kod, marka, kişi, tedarikçi ara" value="${h(L.q)}"><button class="btn" id="ltumu">Tümü</button></div>
   <div id="cards"></div>`;
 }
 const ikon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const CINS = ['Kartela', 'Metraj', 'Numune topu'];
-const model = r => text(r, 'model', 'Model adı <small>(üretime döndüyse)</small>', { list: 'model' });
+// Üretime dönüş ayrı işaretlenir; model adı yazılmış olması üretime döndüğü anlamına gelmez
+const uretimde = r => r.uretim === 'Evet';
+const model = r => `<div class="row">${text(r, 'model', 'Model adı', { list: 'model' })}<div class="f"><span>Üretime döndü mü?</span><div class="ikili" role="radiogroup" aria-label="Üretime döndü mü?" style="margin:0">${['Hayır', 'Evet'].map(v => `<label><input type="radio" name="uretim" data-f="uretim" value="${v}" ${(r.uretim || 'Hayır') === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div></div>`;
 const yeniGet = r => ({ id: uid(), cins: r.tip, tedarikci: '', aciklama: '', date: today(), photos: [] });
 const getDolu = g => g.tedarikci.trim() || g.aciklama.trim() || g.photos.length; // boş kutular sayılmaz ve aktarılmaz
 const tedarikciKart = (r, g) => `<section class="card ted" data-scope="get:${r.id}:${g.id}">
@@ -455,11 +457,11 @@ async function excel(data, name) {
   }
   const T = data.talep, S = data.sunum, I = data.is;
   if (T?.length) {
-    await sheet('Talepler', [['Kod', 14, r => r.code], ['Talep Tarihi', 13, r => xd(r.date)], ['Talep Eden', 20, r => r.talepEden], ['Marka', 18, r => r.marka], ['Talep Tipi', 13, r => r.tip], ['Talep Şekli', 12, gelis], ['Link / Sözlü Talep', 40, r => gelis(r) === 'Sözlü' ? r.sozlu : linkHucre(r)], ['Talep Durumu', 15, r => DURUM[r.durum]], ['Karşılanma Tarihi', 18, r => xd(r.karsilanma)], ['Üretim Model Adı', 22, r => r.model], ['Tedarikçi', 26, tedAd], ['Açıklama', 36, r => r.aciklama], ['Getirilen Sayısı', 16, r => r.getirilen.filter(getDolu).length]], T);
+    await sheet('Talepler', [['Kod', 14, r => r.code], ['Talep Tarihi', 13, r => xd(r.date)], ['Talep Eden', 20, r => r.talepEden], ['Marka', 18, r => r.marka], ['Talep Tipi', 13, r => r.tip], ['Talep Şekli', 12, gelis], ['Link / Sözlü Talep', 40, r => gelis(r) === 'Sözlü' ? r.sozlu : linkHucre(r)], ['Talep Durumu', 15, r => DURUM[r.durum]], ['Karşılanma Tarihi', 18, r => xd(r.karsilanma)], ['Model Adı', 22, r => r.model], ['Üretime Döndü', 15, r => uretimde(r) ? 'Evet' : 'Hayır'], ['Tedarikçi', 26, tedAd], ['Açıklama', 36, r => r.aciklama], ['Getirilen Sayısı', 16, r => r.getirilen.filter(getDolu).length]], T);
     const g = T.flatMap(r => r.getirilen.filter(getDolu).map((x, i) => ({ ...x, r, i: i + 1 })));
     if (g.length) await sheet('Getirilenler', [['Talep Kodu', 14, x => x.r.code], ['Sıra', 7, x => x.i], ['Marka', 18, x => x.r.marka], ['Talep Eden', 20, x => x.r.talepEden], ['Cinsi', 11, x => x.cins], ['Tedarikçi', 22, x => x.tedarikci], ['Geliş Tarihi', 13, x => xd(x.date)], ['Açıklama', 36, x => x.aciklama]], g);
   }
-  if (S?.length) await sheet('Benim Sunduklarım', [['Kod', 14, r => r.code], ['Tarih', 13, r => xd(r.date)], ['Kaynak', 14, r => r.kaynak], ['Rakip Marka / Yer', 22, r => r.rakip], ['Marka', 22, r => r.marka], ['Kime Sunuldu', 20, r => r.kime], ['Link', 40, linkHucre], ['Üretim Model Adı', 22, r => r.model], ['Tedarikçi', 22, r => r.tedarikci], ['Açıklama', 36, r => r.aciklama]], S);
+  if (S?.length) await sheet('Benim Sunduklarım', [['Kod', 14, r => r.code], ['Tarih', 13, r => xd(r.date)], ['Kaynak', 14, r => r.kaynak], ['Rakip Marka / Yer', 22, r => r.rakip], ['Marka', 22, r => r.marka], ['Kime Sunuldu', 20, r => r.kime], ['Link', 40, linkHucre], ['Model Adı', 22, r => r.model], ['Üretime Döndü', 15, r => uretimde(r) ? 'Evet' : 'Hayır'], ['Tedarikçi', 22, r => r.tedarikci], ['Açıklama', 36, r => r.aciklama]], S);
   if (I?.length) await sheet('İyi İş Örnekleri', [['Yıl', 8, j => +j.date.slice(0, 4)], ['Ay', 12, j => AYLAR[+j.date.slice(5, 7) - 1]], ['Aksiyon Detay', 80, j => j.detay]], I);
   giveFile(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${name}${/\d$/.test(name) ? '' : '-' + today()}.xlsx`);
 }
