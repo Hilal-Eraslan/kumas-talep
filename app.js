@@ -1,6 +1,6 @@
 'use strict';
-/* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '25'; // her güncellemede surum.json ile birlikte artırılır
+/* Talep Arşivi: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
+const SURUM = '26'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -260,12 +260,12 @@ async function eskiIsler() { const d = jobs.filter(birlestir); if (d.length) awa
 const isCard = j => `<article class="card job"><div class="head" style="margin:0 0 4px"><span class="mut">${ayAd(j.date)}</span><a class="btn" href="#i/${j.id}">Düzenle</a></div><p>${h(j.detay)}</p>${j.photos.length ? `<div class="photos" style="margin:10px 0 0">${j.photos.map((i, n) => `<button type="button" data-look="${i}" aria-label="${n + 1}. görseli büyüt">${thumb(i)}</button>`).join('')}</div>` : ''}</article>`;
 function vIsler() {
   const x = ayIsler(), n = draftIs.items.length; dayShown = today();
-  return `<h1>İyi iş örnekleri</h1>${yilAy(ay, 'is', 1)}
+  return `<div class="head"><h1>İyi iş örnekleri</h1><button class="btn" id="isxls" aria-label="İyi işleri Excel'e aktar" ${x.length ? '' : 'disabled'}>Excel (${x.length})</button></div>${yilAy(ay, 'is', 1)}
   ${tekAy() ? `<h2 style="margin-top:8px">Yeni iyi iş ekle</h2><form id="isform" novalidate>
   <div class="cards">${draftIs.items.map(o => `<section class="card" data-scope="madde:${o.id}">${isFields(o)}${n > 1 ? `<button type="button" class="btn del full" data-delmadde="${o.id}">Bu aksiyonu çıkar</button>` : ''}</section>`).join('')}</div>
   <button type="button" class="btn full" data-addmadde style="margin:12px 0">+ Bir aksiyon daha ekle</button>
   <div id="hata" class="err" style="margin:0 0 10px" role="alert"></div><button class="btn pri full">${ayAd(ay)} ayına kaydet</button></form>` : '<p class="mut">Yeni aksiyon eklemek için yıl ve ay seçin.</p>'}
-  ${x.length ? `<h2>Kaydettiklerim</h2><div class="row"><button class="btn" id="kopya">Özeti kopyala</button><button class="btn" id="isxls">Excel'e aktar</button></div>
+  ${x.length ? `<h2>Kaydettiklerim</h2><button class="btn full" id="kopya">Özeti kopyala</button>
   <div class="cards">${x.map(isCard).join('')}</div>` : tekAy() ? '' : '<p class="empty">Henüz kayıt yok.</p>'}`;
 }
 const vIs = j => `<div class="head"><button class="btn" data-geri>Geri</button></div><h1>İyi işi düzenle</h1>${yilAy(j.date, 'j', 0)}<div data-scope="job:${j.id}">${isFields(j)}</div><button class="btn pri full" data-okjob>Kaydet</button><button class="btn del full" data-deljob style="margin-top:10px">Kaydı sil</button>`;
@@ -275,7 +275,9 @@ const vVeri = () => `<h1>Yedek ve aktarım</h1>
   <button class="btn pri full" id="yedek">Yedek al</button>
   <button class="btn full" id="yukle" style="margin-top:10px">Yedekten geri yükle</button>
   <p class="mut" style="margin-top:8px">Geri yükleme mevcut kayıtları silmez, üzerine ekler. Aynı kayıt iki yerde varsa en son değiştirilen kalır.</p>
-  <h2>Excel</h2><button class="btn full" id="xlsall" ${recs.length || jobs.length ? '' : 'disabled'}>Tüm kayıtları Excel'e aktar</button>`;
+  <h2>Excel</h2><button class="btn full" id="xlsall" ${recs.length || jobs.length ? '' : 'disabled'}>Tüm kayıtları Excel'e aktar</button>
+  <h2>Uygulama</h2><button class="btn full" id="yenile">Yenile</button>
+  <p class="mut" style="margin-top:8px">Sürüm ${SURUM}. Yenile, uygulamanın güncel sürümünü yükler. Kayıtlarınıza dokunmaz.</p>`;
 
 function hydrate() { document.querySelectorAll('img[data-ph]').forEach(i => { if (thumbs.has(i.dataset.ph)) i.src = thumbs.get(i.dataset.ph); else lazy.observe(i); }); }
 function lists() {
@@ -426,6 +428,7 @@ app.addEventListener('click', async e => {
   else if (b.id === 'xls') { const x = filtered(); busy(b, () => excel(L.kind === 'talep' ? { talep: x } : { sunum: x }, L.kind === 'talep' ? 'kumas-talepleri' : 'sundugum-kumaslar')); }
   else if (b.id === 'isxls') busy(b, () => excel({ is: ayIsler() }, ay ? `iyi-isler-${ay}` : 'iyi-isler-tumu'));
   else if (b.id === 'xlsall') { const s = (a, c) => a.date.localeCompare(c.date) || a.createdAt - c.createdAt; busy(b, () => excel({ talep: recs.filter(r => r.kind === 'talep').sort(s), sunum: recs.filter(r => r.kind === 'sunum').sort(s), is: [...jobs].sort(s) }, 'kumas-tum-kayitlar')); }
+  else if (b.id === 'yenile') busy(b, yenile);
   else if (b.id === 'yedek') busy(b, yedek);
   else if (b.id === 'yukle') { const i = document.createElement('input'); i.type = 'file'; i.style.display = 'none'; document.body.append(i); i.onchange = () => { busy(b, () => yukle(i.files[0])); i.remove(); }; i.click(); }
 });
@@ -462,7 +465,7 @@ async function excel(data, name) {
     const ws = wb.addWorksheet(title, { views: [{ state: 'frozen', ySplit: 1 }], pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
     const n = Math.max(0, ...rows.map(r => r.photos.length));
     ws.columns = [...cols.map(c => ({ header: c[0], width: c[1] })), ...Array.from({ length: n }, (_, i) => ({ header: `Görsel ${i + 1}`, width: 17 }))];
-    const hd = ws.getRow(1); hd.height = 24; hd.eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F5A66' } }; c.alignment = { vertical: 'middle' }; });
+    const hd = ws.getRow(1); hd.height = 24; hd.eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1946B9' } }; c.alignment = { vertical: 'middle' }; });
     for (const [i, r] of rows.entries()) {
       const row = ws.addRow(cols.map(c => c[2](r) ?? '')); if (r.photos.length) row.height = 88;
       row.eachCell({ includeEmpty: true }, c => { c.alignment = { vertical: 'middle', wrapText: true }; if (c.value instanceof Date) { c.numFmt = 'dd.mm.yyyy'; c.alignment.horizontal = 'left'; } if (c.value?.hyperlink) c.font = { color: { argb: 'FF0563C1' }, underline: true }; });
@@ -499,7 +502,7 @@ async function yedek() {
   for (const id of ids) { const p = await get('photos', id); if (p) parts.push(new Blob([JSON.stringify({ t: 'photo', id, full: await b64(p.full), thumb: await b64(p.thumb) }) + '\n'])); }
   recs.forEach(d => parts.push(JSON.stringify({ t: 'rec', d }) + '\n')); jobs.forEach(d => parts.push(JSON.stringify({ t: 'job', d }) + '\n'));
   parts.push(JSON.stringify({ t: 'son' }) + '\n');
-  giveFile(new Blob(parts, { type: 'text/plain' }), `kumas-talep-yedek-${today()}.txt`, async () => { lastBackup = Date.now(); await put('meta', { id: 'lastBackup', v: lastBackup }); render(); });
+  giveFile(new Blob(parts, { type: 'text/plain' }), `talep-arsivi-yedek-${today()}.txt`, async () => { lastBackup = Date.now(); await put('meta', { id: 'lastBackup', v: lastBackup }); render(); });
 }
 async function yukle(file) {
   if (!file) return;
@@ -525,10 +528,19 @@ async function yukle(file) {
 }
 
 /* ---------- Kendiliğinden güncelleme: GitHub'da yeni sürüm varsa sayfayı yeniler, kayıtlara dokunmaz ---------- */
+async function yenile() { // önce tüm dosyaları indirir, hepsi tamamsa önbelleği değiştirip sayfayı yeniler
+  const hata = Object.assign(Error('yenile'), { userMsg: 'Güncel sürüm alınamadı, internet bağlantısını kontrol edin' });
+  const dosya = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'], t = Date.now();
+  let gelen; try { gelen = await Promise.all(dosya.map(f => fetch(`${f}?taze=${t}`, { cache: 'reload' }))); } catch { throw hata; }
+  if (gelen.some(x => !x.ok)) throw hata;
+  if ('caches' in window) { const c = await caches.open('kumas-talep-v1'); await Promise.all(gelen.map((x, i) => c.put(new URL(dosya[i], location.href.split('#')[0]).href.split('?')[0], x))); }
+  try { sessionStorage.setItem('yenilendi', SURUM); } catch { /* yalnızca bilgi mesajı için */ }
+  location.reload();
+}
 async function guncelle() {
   try {
     const { surum } = await (await fetch('surum.json?t=' + Date.now(), { cache: 'no-store' })).json();
-    if (surum === SURUM || $('#dlg').open || $('#viewer').open || document.activeElement?.matches('input,textarea,select')) return;
+    if (+surum <= +SURUM || $('#dlg').open || $('#viewer').open || document.activeElement?.matches('input,textarea,select')) return;
     const son = +sessionStorage.getItem('guncelleme') || 0; if (Date.now() - son < 6e4) return;
     sessionStorage.setItem('guncelleme', Date.now()); location.reload();
   } catch { /* internet yok: mevcut sürümle devam */ }
@@ -546,7 +558,10 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && da
     draftIs = (await get('meta', 'draftIs'))?.v || newDraftIs();
     if (!draftIs.items) draftIs = { date: draftIs.date, items: [{ ...newItem(), baslik: draftIs.baslik, detay: draftIs.detay || '', photos: draftIs.photos || [] }] }; // eski sürümden kalan taslak
     draftIs.items.forEach(birlestir); await eskiIsler(); await eskiTedarikci();
-    lastBackup = (await get('meta', 'lastBackup'))?.v || 0; render(true); guncelle(); cleanOrphans().catch(console.error);
+    lastBackup = (await get('meta', 'lastBackup'))?.v || 0; render(true);
+    const onceki = sessionStorage.getItem('yenilendi');
+    if (onceki) { sessionStorage.removeItem('yenilendi'); toast(onceki === SURUM ? 'Uygulama zaten güncel' : 'Güncel sürüm yüklendi'); }
+    guncelle(); cleanOrphans().catch(console.error);
   } catch (e) { console.error(e); app.innerHTML = '<h1>Uygulama açılamadı</h1><p>Tarayıcı bu sitede veri saklamaya izin vermiyor. Gizli sekmeyi kapatıp normal sekmede açın.</p>'; }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(console.error);
 })();
