@@ -1,6 +1,6 @@
 'use strict';
 /* Kumaş Talep: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '22'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '23'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -95,6 +95,23 @@ async function cleanOrphans() { // yarım kalmış, hiçbir kayda bağlı olmaya
   await dropPhotos(keys.filter(k => !used.has(k) && parseInt(k.split('-')[0], 36) < old));
 }
 
+/* ---------- Yazım düzeni ---------- */
+// marka adları tamamen büyük; kişi, tedarikçi ve model her kelimenin baş harfi büyük; uzun metinlerde yalnızca ilk harf; not ve açıklama yazıldığı gibi
+const YAZIM = { marka: 'BUYUK', rakip: 'BUYUK', talepEden: 'Bas', kime: 'Bas', tedarikci: 'Bas', model: 'Bas', sozlu: 'ilk', detay: 'ilk' };
+const buyut = x => x.toLocaleUpperCase('tr');
+function yazim(f, v) {
+  const y = YAZIM[f]; v = String(v ?? '');
+  if (y === 'BUYUK') return buyut(v);
+  if (y === 'Bas') return v.toLocaleLowerCase('tr').replace(/(^|[\s\-./&(])(\p{L})/gu, (_, a, b) => a + buyut(b));
+  if (y === 'ilk') return v.replace(/^(\s*)(\p{L})/u, (_, a, b) => a + buyut(b));
+  return v;
+}
+const klavye = f => `autocapitalize="${{ BUYUK: 'characters', Bas: 'words', ilk: 'sentences' }[YAZIM[f]] || 'none'}"`;
+function duzelt(t) { // imleci yerinde tutarak alandaki yazıyı düzeltir
+  const v = yazim(t.dataset.f, t.value); if (v === t.value) return;
+  const a = t.selectionStart, b = t.selectionEnd; t.value = v; if (document.activeElement === t) t.setSelectionRange(a, b);
+}
+
 /* ---------- Arayüz parçaları ---------- */
 let tt;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2600); }
@@ -107,8 +124,8 @@ function ask(title, text, yes = 'Sil') {
   });
 }
 const text = (o, f, label, { list, area, ph = '', opt } = {}) => `<label class="f"><span>${label}${opt ? ' <small>(isteğe bağlı)</small>' : ''}</span>${area
-  ? `<textarea data-f="${f}" placeholder="${h(ph)}">${h(o[f])}</textarea>`
-  : `<input data-f="${f}" value="${h(o[f])}" placeholder="${h(ph)}" autocomplete="off" ${list ? `list="dl-${list}"` : ''}>`}</label>`;
+  ? `<textarea data-f="${f}" ${klavye(f)} placeholder="${h(ph)}">${h(o[f])}</textarea>`
+  : `<input data-f="${f}" ${klavye(f)} value="${h(o[f])}" placeholder="${h(ph)}" autocomplete="off" ${list ? `list="dl-${list}"` : ''}>`}</label>`;
 const date = (v, f, label) => `<label class="f"><span>${label}</span><input type="date" data-f="${f}" value="${h(v)}"></label>`;
 const chips = (o, f, label, opts, scope) => `<fieldset class="f"><legend>${label}</legend><div class="chips">${opts.map(v =>
   `<label><input type="radio" name="${scope}-${f}" data-f="${f}" value="${v}" ${o[f] === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></fieldset>`;
@@ -152,7 +169,7 @@ function talepKaynak(o, ad) {
   const u = linkUrl(o.link), ek = serit(o.photos, '').replace('<span></span>', '').replace('f gorsel', 'ek');
   return `<div class="f gorsel ${g === 'Link' ? 'link' : 'sozlu'}"><span>${g === 'Link' ? (o.kind === 'talep' ? 'Talep linki' : 'Kumaş linki') : 'Sözlü talep'}</span>${g === 'Link'
     ? `<div class="ust"><input data-f="link" value="${h(o.link)}" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Linki buraya yapıştırın" aria-label="Link"><a class="btn ac" target="_blank" rel="noopener noreferrer" ${u ? `href="${h(u)}"` : 'hidden'}>Aç</a></div>`
-    : `<textarea data-f="sozlu" placeholder="Ne istendiğini yazın" aria-label="Sözlü talep">${h(o.sozlu)}</textarea>`}${ek}</div>`;
+    : `<textarea data-f="sozlu" ${klavye('sozlu')} placeholder="Ne istendiğini yazın" aria-label="Sözlü talep">${h(o.sozlu)}</textarea>`}${ek}</div>`;
 }
 function vYeni() {
   dayShown = today(); const d = simdiki(), t = d.kind === 'talep';
@@ -201,11 +218,11 @@ const model = r => `<div class="row">${text(r, 'model', 'Model adı', { list: 'm
 const yeniGet = r => ({ id: uid(), cins: r.tip, tedarikci: '', aciklama: '', date: today(), photos: [] });
 const getDolu = g => g.tedarikci.trim() || g.aciklama.trim() || g.photos.length; // boş kutular sayılmaz ve aktarılmaz
 const tedarikciKart = (r, g) => `<section class="card ted" data-scope="get:${r.id}:${g.id}">
-  <div class="ust"><input data-f="tedarikci" value="${h(g.tedarikci)}" placeholder="Tedarikçi ismi" aria-label="Tedarikçi ismi" autocomplete="off" list="dl-tedarikci"><button class="btn del" data-delget="${g.id}" aria-label="Tedarikçiyi sil">${ikon('<path d="M6 6l12 12M18 6L6 18"/>')}</button></div>
+  <div class="ust"><input data-f="tedarikci" ${klavye('tedarikci')} value="${h(g.tedarikci)}" placeholder="Tedarikçi ismi" aria-label="Tedarikçi ismi" autocomplete="off" list="dl-tedarikci"><button class="btn del" data-delget="${g.id}" aria-label="Tedarikçiyi sil">${ikon('<path d="M6 6l12 12M18 6L6 18"/>')}</button></div>
   <div class="photos">${g.photos.map((i, n) => `<button type="button" data-view="${i}" aria-label="${n + 1}. görseli büyüt">${thumb(i)}</button>`).join('')}
   <button type="button" class="kare" data-pick="cam">${ikon('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>')}Çek</button><button type="button" class="kare" data-pick="gal">${ikon('<path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5"/>')}Galeri</button></div>
   <div class="ikili" role="radiogroup" aria-label="Ne getirdim?">${[...CINS, ...(g.cins && !CINS.includes(g.cins) ? [g.cins] : [])].map(v => `<label><input type="radio" name="${g.id}" data-f="cins" value="${v}" ${g.cins === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div>
-  <input data-f="aciklama" value="${h(g.aciklama)}" placeholder="Not" aria-label="Not" autocomplete="off"></section>`;
+  <input data-f="aciklama" ${klavye('aciklama')} value="${h(g.aciklama)}" placeholder="Not" aria-label="Not" autocomplete="off"></section>`;
 const tedAd = r => r.kind === 'talep' ? [...new Set(r.getirilen.map(g => g.tedarikci.trim()).filter(Boolean))].join(', ') : r.tedarikci;
 // eski sürümde talebin sonuna yazılan tedarikçiyi getirilenler listesine taşır
 async function eskiTedarikci() {
@@ -263,7 +280,7 @@ const vVeri = () => `<h1>Yedek ve aktarım</h1>
 function hydrate() { document.querySelectorAll('img[data-ph]').forEach(i => { if (thumbs.has(i.dataset.ph)) i.src = thumbs.get(i.dataset.ph); else lazy.observe(i); }); }
 function lists() {
   const g = recs.flatMap(r => r.getirilen || []), set = { talepEden: recs.map(r => r.talepEden || r.kime), marka: recs.map(r => r.marka), model: recs.map(r => r.model), rakip: recs.filter(r => r.kaynak !== 'Piyasa').map(r => r.rakip), tedarikci: [...recs, ...g].map(r => r.tedarikci) };
-  for (const k in set) $('#dl-' + k).innerHTML = [...new Set(set[k].filter(Boolean).map(s => s.trim()))].sort((a, b) => a.localeCompare(b, 'tr')).map(v => `<option value="${h(v)}">`).join('');
+  for (const k in set) $('#dl-' + k).innerHTML = [...new Set(set[k].filter(Boolean).map(s => yazim(k, s.trim())))].sort((a, b) => a.localeCompare(b, 'tr')).map(v => `<option value="${h(v)}">`).join('');
 }
 let depth = 0;
 function render(top) {
@@ -303,11 +320,13 @@ app.addEventListener('input', e => {
   const f = t.dataset.f, x = f && resolve(t); if (!x) return;
   if (f === 'date' && !t.value) return; // ana tarih boş bırakılamaz
   if (f === 'detay' && !t.value.trim() && x.job) return;
-  x.o[f] = t.value; t.classList.remove('bad'); x.save();
+  if (YAZIM[f] && !e.isComposing) duzelt(t); // klavye kelimeyi tamamlarken karışma, bitince düzelt
+  x.o[f] = yazim(f, t.value); t.classList.remove('bad'); x.save();
   if (f === 'durum') t.dataset.s = t.value;
   if (f === 'kaynak' || f === 'durum' || f === 'gelis') render();
   if (f === 'link') { const a = t.nextElementSibling, u = linkUrl(t.value); a.hidden = !u; if (u) a.href = u; else a.removeAttribute('href'); }
 });
+for (const olay of ['compositionend', 'focusout']) app.addEventListener(olay, e => { if (YAZIM[e.target.dataset?.f]) duzelt(e.target); });
 app.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'ldurum') { L.durum = t.value; return listBody(); }
