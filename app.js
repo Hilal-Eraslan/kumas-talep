@@ -1,6 +1,6 @@
 'use strict';
 /* Talep Arşivi: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '29'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '30'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -124,7 +124,7 @@ function ask(title, text, yes = 'Sil') {
     d.addEventListener('close', () => ok(r), { once: true });
   });
 }
-const text = (o, f, label, { list, area, ph = '', opt } = {}) => `<label class="f"><span>${label}${opt ? ' <small>(isteğe bağlı)</small>' : ''}</span>${area
+const text = (o, f, label, { list, area, ph = '' } = {}) => `<label class="f"><span>${label}</span>${area
   ? `<textarea data-f="${f}" ${klavye(f)} placeholder="${h(ph)}">${h(o[f])}</textarea>`
   : `<input data-f="${f}" ${klavye(f)} value="${h(o[f])}" placeholder="${h(ph)}" autocomplete="off" ${list ? `list="dl-${list}"` : ''}>`}</label>`;
 const date = (v, f, label) => `<label class="f"><span>${label}</span><input type="date" data-f="${f}" value="${h(v)}"></label>`;
@@ -143,11 +143,11 @@ function talepFields(o, scope) {
   ${date(o.date || today(), 'date', 'Talep tarihi')}${chips(o, 'tip', 'Talep tipi', TIP, scope).replace(/type="radio"/g, 'type="checkbox"').replace(/value="([^"]+)" (checked)?/g, (_, v) => `value="${v}" ${tipler(o).includes(v) ? 'checked' : ''}`)}`;
 }
 function sunumFields(o, scope) {
-  return `${chips(o, 'kaynak', 'Nerede gördüm?', ['Rakip marka', KENDI, ...(o.kaynak === 'Piyasa' ? ['Piyasa'] : [])], scope)}
-  <div class="row">${o.kaynak === 'Rakip marka' ? text(o, 'rakip', 'Rakip marka adı', { list: 'rakip' }) : text(o, 'rakip', o.kaynak === KENDI ? 'Rakip marka' : 'Yer / firma', { opt: 1, list: 'rakip' })}${text(o, 'marka', 'Marka Adı', { list: 'marka', opt: 1 })}</div>
-  <div class="row">${text(o, 'kime', 'Kime sundum', { list: 'talepEden', opt: 1, ph: 'Kişi adı' })}${date(o.date || today(), 'date', 'Tarih')}</div>`;
+  return `${chips(o, 'kaynak', 'Referans', ['Rakip marka', KENDI, ...(o.kaynak === 'Piyasa' ? ['Piyasa'] : [])], scope)}
+  <div class="row">${o.kaynak === 'Rakip marka' ? text(o, 'rakip', 'Rakip marka adı', { list: 'rakip' }) : text(o, 'rakip', o.kaynak === KENDI ? 'Rakip marka' : 'Yer / firma', { list: 'rakip' })}${text(o, 'marka', 'Marka Adı', { list: 'marka' })}</div>
+  <div class="row">${text(o, 'kime', 'Kime sundum', { list: 'talepEden', ph: '' })}${date(o.date || today(), 'date', 'Tarih')}</div>`;
 }
-const aciklama = o => text(o, 'aciklama', 'Açıklama', { area: 1, opt: 1 });
+const aciklama = o => text(o, 'aciklama', 'Açıklama', { area: 1 });
 
 /* ---------- Ekranlar ---------- */
 let L = { kind: 'talep', q: '', durum: '', ay: '' }, ay = today().slice(0, 7), dayShown = today();
@@ -176,16 +176,16 @@ const sec = (o, f, ad, opts, cok) => `<div class="sat" role="${cok ? 'group' : '
   `<label><input type="${cok ? 'checkbox' : 'radio'}" name="d-${f}" data-f="${f}" value="${v}" ${(cok ? tipler(o).includes(v) : (f === 'gelis' ? gelis(o) : o[f]) === v) ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div>`;
 const satir = (o, f, ad, { list = f, ph = 'Yazın' } = {}) => `<label class="sat"><span>${ad}</span><input data-f="${f}" ${klavye(f)} value="${h(o[f])}" placeholder="${ph}" autocomplete="off" list="dl-${list}"></label>`;
 const tarihSatir = (o, ad) => `<label class="sat"><span>${ad}</span><input type="date" data-f="date" value="${h(o.date || today())}"></label>`;
-const acikSatir = o => `<label class="sat acik"><span>Açıklama <small>(isteğe bağlı)</small></span><textarea data-f="aciklama" ${klavye('aciklama')}>${h(o.aciklama)}</textarea></label>`;
-const ISTEGE = { ph: 'İsteğe bağlı' };
+const acikSatir = o => `<label class="sat acik"><span>Açıklama</span><textarea data-f="aciklama" ${klavye('aciklama')}>${h(o.aciklama)}</textarea></label>`;
+const BOS = { ph: '' }; // zorunlu olmayan satır boş görünür
 function vYeni() {
   dayShown = today(); const d = simdiki(), t = d.kind === 'talep';
   return `<header class="tepe"><h1>${t ? 'Yeni talep' : 'Sunduğum kumaş'}</h1></header>
   <form id="yeni" class="satirli" data-scope="draft" novalidate><div class="grup foto-kart">${talepKaynak(d)}</div>
   ${t ? `<h2>Talep</h2><div class="grup">${sec(d, 'gelis', 'Talep şekli', GELIS)}${satir(d, 'talepEden', 'Talep eden kişi')}${satir(d, 'marka', 'Marka Adı')}${tarihSatir(d, 'Talep tarihi')}</div>
   <h2>Ne isteniyor? <small>(birden fazla seçilebilir)</small></h2><div class="grup">${sec(d, 'tip', 'Tip', TIP, true)}${acikSatir(d)}</div>`
-  : `<h2>Kaynak</h2><div class="grup">${sec(d, 'gelis', 'Şekil', GELIS.slice(0, 2))}${sec(d, 'kaynak', 'Nerede', ['Rakip marka', KENDI, ...(d.kaynak === 'Piyasa' ? ['Piyasa'] : [])])}${d.kaynak === 'Rakip marka' ? satir(d, 'rakip', 'Rakip marka adı') : satir(d, 'rakip', d.kaynak === KENDI ? 'Rakip marka adı' : 'Yer / firma', ISTEGE)}</div>
-  <h2>Sunum</h2><div class="grup">${satir(d, 'marka', 'Marka Adı', ISTEGE)}${satir(d, 'kime', 'Kime sundum', { list: 'talepEden', ...ISTEGE })}${tarihSatir(d, 'Tarih')}${acikSatir(d)}</div>`}
+  : `<h2>Kumaş</h2><div class="grup">${sec(d, 'gelis', 'Kaynak', GELIS.slice(0, 2))}${sec(d, 'kaynak', 'Referans', ['Rakip marka', KENDI, ...(d.kaynak === 'Piyasa' ? ['Piyasa'] : [])])}${d.kaynak === 'Rakip marka' ? satir(d, 'rakip', 'Rakip marka adı') : satir(d, 'rakip', d.kaynak === KENDI ? 'Rakip marka adı' : 'Yer / firma', BOS)}</div>
+  <h2>Sunum</h2><div class="grup">${satir(d, 'marka', 'Marka Adı', BOS)}${satir(d, 'kime', 'Kime sundum', { list: 'talepEden', ...BOS })}${tarihSatir(d, 'Tarih')}${acikSatir(d)}</div>`}
   <div id="hata" class="err" role="alert"></div>
   <button class="btn pri full">Kaydet ve kod oluştur</button></form>`;
 }
@@ -224,7 +224,7 @@ const ikon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const CINS = ['Kartela', 'Metraj', 'Numune topu'];
 // Üretime dönüş ayrı işaretlenir; model adı yazılmış olması üretime döndüğü anlamına gelmez
 const uretimde = r => r.uretim === 'Evet';
-const model = r => `<div class="row"><div class="f"><span>Üretime döndü mü?</span><div class="ikili" role="radiogroup" aria-label="Üretime döndü mü?" style="margin:0">${['Hayır', 'Evet'].map(v => `<label><input type="radio" name="uretim" data-f="uretim" value="${v}" ${(r.uretim || 'Hayır') === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div>${uretimde(r) || (r.model || '').trim() ? text(r, 'model', 'Model adı', { list: 'model', opt: 1 }) : ''}</div>`;
+const model = r => `<div class="row"><div class="f"><span>Üretime döndü mü?</span><div class="ikili" role="radiogroup" aria-label="Üretime döndü mü?" style="margin:0">${['Hayır', 'Evet'].map(v => `<label><input type="radio" name="uretim" data-f="uretim" value="${v}" ${(r.uretim || 'Hayır') === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div>${uretimde(r) || (r.model || '').trim() ? text(r, 'model', 'Model adı', { list: 'model' }) : ''}</div>`;
 const yeniGet = r => ({ id: uid(), cins: tipler(r)[0] || 'Kartela', tedarikci: '', aciklama: '', date: today(), photos: [] });
 const getDolu = g => g.tedarikci.trim() || g.aciklama.trim() || g.photos.length; // boş kutular sayılmaz ve aktarılmaz
 const tedarikciKart = (r, g) => `<section class="card ted" data-scope="get:${r.id}:${g.id}">
@@ -504,7 +504,7 @@ async function excel(data, name) {
     await detay('Getirilenler', T);
   }
   if (S?.length) {
-    await sheet('Benim Sunduklarım', [['Kod', 14, r => r.code], ['Tarih', 13, r => xd(r.date)], ['Kaynak', 14, r => r.kaynak], ['Rakip Marka / Yer', 22, r => r.rakip], ['Marka Adı', 22, r => r.marka], ['Kime Sunuldu', 20, r => r.kime], ['Link', 40, linkHucre], ['Model Adı', 22, r => r.model], ['Üretime Döndü', 15, r => uretimde(r) ? 'Evet' : 'Hayır'], ['Tedarikçi', 26, tedAd], ['Açıklama', 36, r => r.aciklama], ['Tedarikçi Kaydı Sayısı', 22, r => r.getirilen.filter(getDolu).length]], S);
+    await sheet('Benim Sunduklarım', [['Kod', 14, r => r.code], ['Tarih', 13, r => xd(r.date)], ['Kaynak', 12, gelis], ['Referans', 18, r => r.kaynak], ['Rakip Marka / Yer', 22, r => r.rakip], ['Marka Adı', 22, r => r.marka], ['Kime Sunuldu', 20, r => r.kime], ['Link', 40, linkHucre], ['Model Adı', 22, r => r.model], ['Üretime Döndü', 15, r => uretimde(r) ? 'Evet' : 'Hayır'], ['Tedarikçi', 26, tedAd], ['Açıklama', 36, r => r.aciklama], ['Tedarikçi Kaydı Sayısı', 22, r => r.getirilen.filter(getDolu).length]], S);
     await detay('Sunulan Kartela ve Kumaşlar', S);
   }
   if (I?.length) await sheet('İyi İş Örnekleri', [['Yıl', 8, j => +j.date.slice(0, 4)], ['Ay', 12, j => AYLAR[+j.date.slice(5, 7) - 1]], ['Aksiyon Detay', 80, j => j.detay]], I);
