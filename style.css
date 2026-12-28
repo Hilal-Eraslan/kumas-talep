@@ -1,8 +1,6 @@
-/* Renkler LC Waikiki mavisi, laciverti ve turuncusundan uyarlandı */
-:root{color-scheme:light dark;--bg:#f2f5fb;--card:#fff;--ink:#14233f;--mut:#56637a;--line:#d0d9e8;--field:#fff;--pri:#1946b9;--on:#fff;--soft:#e1e9fa;--nav:#1946b9;--tur:#ff8824;
---devam:#8a4a00;--devam-b:#ffe9d3;--tamam:#17653a;--tamam-b:#d5efdf;--iptal:#a32626;--iptal-b:#f9dddd}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1626;--card:#18223a;--ink:#e7ecf7;--mut:#a0acc4;--line:#2f3d5c;--field:#121b30;--pri:#8fb0ff;--on:#0a1a42;--soft:#223462;--nav:#152a5e;
---devam:#ffbd85;--devam-b:#432a14;--tamam:#8fdcaf;--tamam-b:#143524;--iptal:#f3a5a5;--iptal-b:#421d1d}}
+/* Lacivert tema: LC Waikiki laciverti, sakin gri zemin, turuncu yalnızca seçili sekmede */
+:root{color-scheme:light dark;--bg:#f3f4f6;--card:#fff;--ink:#232f45;--mut:#5f6979;--line:#dcdfe5;--field:#fff;--pri:#2f4676;--on:#fff;--soft:#e7eaf1;--nav:#2a3d66;--tur:#e6a066;--devam:#85592a;--devam-b:#f8ecdd;--tamam:#3a6a4e;--tamam-b:#e2efe7;--iptal:#944a4c;--iptal-b:#f5e5e5;}
+@media(prefers-color-scheme:dark){:root{--bg:#1b2333;--card:#242e42;--ink:#d9e1ee;--mut:#9ba8bd;--line:#35415a;--field:#202a3c;--pri:#93aee0;--on:#17223a;--soft:#30405f;--nav:#1f2d4d;--tur:#dd9c68;--devam:#e6bd90;--devam-b:#43372a;--tamam:#a0cfb2;--tamam-b:#28402f;--iptal:#e0aaaa;--iptal-b:#452f33;}}
 *{box-sizing:border-box}
 html{scroll-padding:12px 0 90px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%;overflow-wrap:anywhere}
@@ -106,5 +104,21 @@ dialog::backdrop{background:#0009}dialog h2{margin:0 0 8px;font-size:19px}dialog
 .cop{width:44px;height:48px;flex:none;display:grid;place-items:center;border:0;background:none;color:var(--mut);cursor:pointer}.cop svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .suz #ldurum{flex-grow:1.75}.ikili{background:var(--card)}
 
-/* Alt menü: marka mavisi, seçili sekmede turuncu çizgi */
-nav{background:var(--nav);border-top:0}nav a{color:#ffffffc7;border-top:3px solid transparent;padding-top:6px}nav a[aria-current]{color:#fff;border-top-color:var(--tur)}nav a:focus-visible{outline-color:#fff;outline-offset:-3px}
+/* Kompakt ölçüler */
+:root{--r:8px;--navh:48px;--k:40px}
+body{font-size:15px}main{padding-inline:14px}
+h1,.giris h1{font-size:19px}h2{font-size:15px;margin:16px 0 7px}.mut{font-size:13px}
+nav a{gap:1px;padding:5px 0;font-size:11px;border-top:0}nav svg{width:21px;height:21px;stroke-width:1.8}
+.btn,input:not([type=radio],[type=file]),select,textarea{border-radius:var(--r);min-height:var(--k);padding-block:6px}.btn{padding-inline:13px;font-size:15px}
+.f{margin-bottom:10px}.f>span,.f>legend{font-size:13px;margin-bottom:3px;color:var(--mut);font-weight:600}
+.chips{gap:6px}.chips span,.chips button{min-height:38px;padding:7px 12px;font-size:14px;border-radius:var(--r)}
+.seg{border-radius:calc(var(--r) + 2px)}.ust-sira .seg button{min-height:34px;border-radius:var(--r)}.ust-sira .btn{min-height:40px}.suz>*{min-height:38px!important;padding-block:5px!important}
+.ikili,.card,.serit button:not(.foto),.photos .kare,#cards:has(.kayit),.simge{border-radius:var(--r)}
+.ikili span{padding:7px 4px;font-size:13.5px}.giris .gelis span{padding:5px 11px}
+.card{padding:10px}.cards{gap:8px;margin-top:8px}.ted .photos button{width:60px;height:60px}.photos button{width:76px;height:76px}.ust .btn{width:40px}
+.kayit a{padding:6px 0 6px 9px}.kayit .sw,.simge{width:38px;height:42px}.kayit b{font-size:15px}.kayit small,.kayit .code{font-size:12.5px}.kayit .st{font-size:11.5px}.cop{height:42px;width:40px}
+.quick{margin-top:8px;gap:8px}.head{margin-bottom:9px}.head .code{font-size:19px}.detay .serit{height:92px}.detay .gelis{margin-bottom:8px}
+.altbar{bottom:calc(var(--navh) + env(safe-area-inset-bottom));padding-block:7px;margin-inline:-14px}.detay{padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom))}.giris{padding-bottom:calc(var(--navh) + 12px + env(safe-area-inset-bottom))}
+.giris .gorsel{max-height:190px}.serit svg{width:27px;height:27px}
+nav{background:var(--nav);border-top:0}nav a{color:#ffffffc4}nav a[aria-current]{color:#fff;border:0;box-shadow:inset 0 2px var(--tur)}nav a:focus-visible{outline-color:#fff;outline-offset:-3px}
+body:has(.detay) #toast{bottom:calc(120px + env(safe-area-inset-bottom))}

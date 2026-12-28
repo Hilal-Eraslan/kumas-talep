@@ -1,6 +1,6 @@
 'use strict';
 /* Talep Arşivi: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '26'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '27'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -465,7 +465,7 @@ async function excel(data, name) {
     const ws = wb.addWorksheet(title, { views: [{ state: 'frozen', ySplit: 1 }], pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
     const n = Math.max(0, ...rows.map(r => r.photos.length));
     ws.columns = [...cols.map(c => ({ header: c[0], width: c[1] })), ...Array.from({ length: n }, (_, i) => ({ header: `Görsel ${i + 1}`, width: 17 }))];
-    const hd = ws.getRow(1); hd.height = 24; hd.eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1946B9' } }; c.alignment = { vertical: 'middle' }; });
+    const hd = ws.getRow(1); hd.height = 24; hd.eachCell(c => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2F4676' } }; c.alignment = { vertical: 'middle' }; });
     for (const [i, r] of rows.entries()) {
       const row = ws.addRow(cols.map(c => c[2](r) ?? '')); if (r.photos.length) row.height = 88;
       row.eachCell({ includeEmpty: true }, c => { c.alignment = { vertical: 'middle', wrapText: true }; if (c.value instanceof Date) { c.numFmt = 'dd.mm.yyyy'; c.alignment.horizontal = 'left'; } if (c.value?.hyperlink) c.font = { color: { argb: 'FF0563C1' }, underline: true }; });
