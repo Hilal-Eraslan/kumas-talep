@@ -25,7 +25,7 @@ Kayıt girmeye ana ekrandaki simgeden başlayın. iPhone'da Safari'de girilen ka
 
 ## Kodlar
 
-Kod düzeni: `harf-yıl-ay-sıra`, örneğin `M-26-12-001`. Harfler: `M` metraj, `K` kartela, `N` numune topu, `T` tarafımca sunulan. Sıra her harf ve ay için 001'den başlar. Yıl ve ay, kaydın tarihinden alınır.
+Kod düzeni: `harf-yıl-ay-sıra`, örneğin `M-26-12-001`. Harfler: `M` metraj, `K` kartela, `N` numune topu, `T` tarafımca sunulan. Sıra her harf ve ay için 001'den başlar. Yıl ve ay, kaydın tarihinden alınır. Talepte birden fazla tip seçildiyse harf, seçilenlerden metraj, kartela, numune topu sırasında ilk gelenindir.
 
 Kumaşı bulmak için Liste sekmesindeki aramaya kodu yazın (`m2612001` de olur).
 
