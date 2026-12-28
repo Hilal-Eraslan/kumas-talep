@@ -1,6 +1,6 @@
 'use strict';
 /* Talep Arşivi: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '27'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '28'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -153,8 +153,8 @@ let L = { kind: 'talep', q: '', durum: '', ay: '' }, ay = today().slice(0, 7), d
 
 const CAM = '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', GAL = '<path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5"/>';
 const serit = (ids, ad = 'Araştırılan kumaş görseli') => `<div class="f gorsel"><span>${ad}</span><div class="serit${ids.length ? ' var' : ''}">
-  <button type="button" data-pick="cam">${ikon(CAM)}${ids.length ? 'Çek' : 'Fotoğraf çek'}</button><button type="button" data-pick="gal">${ikon(GAL)}${ids.length ? 'Galeri' : 'Galeriden seç'}</button>
-  ${ids.map((i, n) => `<button type="button" class="foto" data-view="${i}" aria-label="${n + 1}. görseli büyüt">${thumb(i)}</button>`).join('')}</div></div>`;
+  <div class="dugme"><button type="button" data-pick="cam">${ikon(CAM)}${ids.length ? 'Çek' : 'Fotoğraf çek'}</button><button type="button" data-pick="gal">${ikon(GAL)}${ids.length ? 'Galeri' : 'Galeriden seç'}</button></div>
+  ${ids.length ? `<div class="kareler">${ids.map((i, n) => `<button type="button" class="foto" data-view="${i}" aria-label="${n + 1}. görseli büyüt">${thumb(i)}</button>`).join('')}</div>` : ''}</div></div>`;
 /* Talep elde kumaşla, linkle ya da sözlü gelebilir */
 const GELIS = ['Kumaş', 'Link', 'Sözlü'], gelis = o => o.gelis || 'Kumaş';
 function linkUrl(v) { // paylaşım metninin içinden bağlantıyı bulur; yalnızca http/https açılır
@@ -170,11 +170,25 @@ function talepKaynak(o, ad) {
     ? `<div class="ust"><input data-f="link" value="${h(o.link)}" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Linki buraya yapıştırın" aria-label="Link"><a class="btn ac" target="_blank" rel="noopener noreferrer" ${u ? `href="${h(u)}"` : 'hidden'}>Aç</a></div>`
     : `<textarea data-f="sozlu" ${klavye('sozlu')} placeholder="Ne istendiğini yazın" aria-label="Sözlü talep">${h(o.sozlu)}</textarea>`}${ek}</div>`;
 }
+/* Yeni talep: satır satır düzen */
+const sec = (o, f, ad, opts) => `<div class="sat" role="radiogroup" aria-label="${ad}"><span>${ad}</span><div class="sec">${opts.map(v =>
+  `<label><input type="radio" name="d-${f}" data-f="${f}" value="${v}" ${(f === 'gelis' ? gelis(o) : o[f]) === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div>`;
+const satir = (o, f, ad) => `<label class="sat"><span>${ad}</span><input data-f="${f}" ${klavye(f)} value="${h(o[f])}" placeholder="Yazın" autocomplete="off" list="dl-${f}"></label>`;
+function vTalep(d) {
+  return `<header class="tepe"><h1>Yeni talep</h1></header>
+  <form id="yeni" class="satirli" data-scope="draft" novalidate><div class="grup foto-kart">${talepKaynak(d)}</div>
+  <h2>Talep</h2><div class="grup">${sec(d, 'gelis', 'Geliş şekli', GELIS)}${satir(d, 'talepEden', 'Talep eden')}${satir(d, 'marka', 'Marka')}
+  <label class="sat"><span>Talep tarihi</span><input type="date" data-f="date" value="${h(d.date || today())}"></label></div>
+  <h2>Ne isteniyor?</h2><div class="grup">${sec(d, 'tip', 'Tip', TIP)}
+  <label class="sat acik"><span>Açıklama <small>(isteğe bağlı)</small></span><textarea data-f="aciklama" ${klavye('aciklama')}>${h(d.aciklama)}</textarea></label></div>
+  <div id="hata" class="err" role="alert"></div>
+  <button class="btn pri full">Kaydet ve kod oluştur</button></form>`;
+}
 function vYeni() {
-  dayShown = today(); const d = simdiki(), t = d.kind === 'talep';
-  return `<div class="bas" data-scope="draft"><h1>${t ? 'Yeni talep' : 'Sunduğum kumaş'}</h1>${gelisSec(d, 'd')}</div>
+  dayShown = today(); const d = simdiki(); if (d.kind === 'talep') return vTalep(d);
+  return `<div class="bas" data-scope="draft"><h1>Sunduğum kumaş</h1>${gelisSec(d, 'd')}</div>
   <form id="yeni" data-scope="draft" novalidate>${talepKaynak(d)}
-  ${t ? talepFields(d, 'd') : sunumFields(d, 'd')}${aciklama(d)}
+  ${sunumFields(d, 'd')}${aciklama(d)}
   <div id="hata" class="err" role="alert"></div>
   <button class="btn pri full">Kaydet ve kod oluştur</button></form>`;
 }
@@ -293,6 +307,7 @@ function render(top) {
   else if (r === 'isler') app.innerHTML = vIsler();
   else if (r === 'veri') app.innerHTML = vVeri();
   else { app.innerHTML = vYeni(); tab = r === 'sundugum' ? r : 'yeni'; }
+  document.querySelectorAll('meta[name=theme-color]').forEach((m, n) => { m.content = tab === 'yeni' && r !== 'k' ? ['#2a3d66', '#1f2d4d'][n] : ['#f3f4f6', '#1b2333'][n]; });
   app.className = r === 'liste' ? 'liste' : r === 'k' ? 'detay' : tab === 'yeni' || tab === 'sundugum' ? 'giris' : '';
   document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   lists(); hydrate(); scrollTo(0, top ? 0 : y);

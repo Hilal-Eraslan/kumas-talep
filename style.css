@@ -122,3 +122,39 @@ nav a{gap:1px;padding:5px 0;font-size:11px;border-top:0}nav svg{width:21px;heigh
 .giris .gorsel{max-height:190px}.serit svg{width:27px;height:27px}
 nav{background:var(--nav);border-top:0}nav a{color:#ffffffc4}nav a[aria-current]{color:#fff;border:0;box-shadow:inset 0 2px var(--tur)}nav a:focus-visible{outline-color:#fff;outline-offset:-3px}
 body:has(.detay) #toast{bottom:calc(120px + env(safe-area-inset-bottom))}
+
+/* Yeni talep: satır satır düzen */
+.giris:has(.satirli){padding-top:0}
+.tepe{background:var(--nav);color:#fff;margin:0 -14px;padding:calc(14px + env(safe-area-inset-top)) 18px 46px;box-shadow:0 0 0 100vmax var(--nav);clip-path:inset(0 -100vmax)}
+.giris .tepe h1{font-size:22px;margin:0}
+.satirli{margin-top:-36px;position:relative}
+.satirli .grup{background:var(--card);border-radius:14px;overflow:hidden;flex-shrink:0}
+.satirli h2{font-size:13px;font-weight:600;color:var(--mut);margin:11px 14px 5px}
+.satirli .foto-kart{flex:1 0 auto;display:flex;max-height:220px;padding:10px 12px 12px}
+.satirli .gorsel{flex:1;min-width:0;max-height:none;margin:0}
+.satirli .serit{display:grid;min-height:92px;gap:8px}
+.satirli .serit button:not(.foto),.satirli .ek .serit button:not(.foto){display:flex;align-items:center;justify-content:center;gap:9px;border:0;border-radius:10px;background:var(--soft);color:var(--ink);font-size:14.5px}
+.dugme,.kareler{display:contents}
+.satirli .serit:not(.var){display:flex}.satirli .dugme{display:flex;flex:1;gap:8px;min-width:0}.satirli .serit .dugme button:not(.foto){flex:1 1 0;min-width:0}
+.satirli .serit.var{display:flex;overflow:visible}.satirli .var .dugme{flex-direction:column}
+.satirli .kareler{order:-1;display:flex;flex:0 0 46%;gap:6px;overflow-x:auto;border-radius:10px;scroll-snap-type:x proximity}
+.satirli .serit.var .foto{position:relative;flex:0 0 100%;height:auto;aspect-ratio:auto;scroll-snap-align:start}.satirli .serit.var .foto:not(:only-child){flex-basis:76%}
+.satirli .foto img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.satirli .ek .var .dugme{flex-direction:row}.satirli .ek .kareler{flex-basis:25%}
+.satirli .serit svg{width:22px;height:22px;color:var(--pri)}
+.satirli .ek .serit{min-height:44px}
+.satirli .serit .foto img{border-radius:10px}
+.sat{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:45px;padding:0 14px;border-top:1px solid var(--line)}.sat:first-child{border-top:0}
+.sat>span{color:var(--mut);white-space:nowrap}.sat small{font-size:13px}
+.satirli .sat>input,.satirli .sat textarea{border:0;background:none;padding:0;border-radius:0;font-weight:600;color:var(--ink)}
+.satirli .sat>input{flex:1;min-width:0;width:auto;min-height:44px;text-align:right}.sat>input::placeholder{font-weight:400;color:var(--mut);opacity:.75}
+.sat input[type=date]{display:flex;justify-content:flex-end}.sat input::-webkit-date-and-time-value{text-align:right}
+.sat:focus-within{background:color-mix(in srgb,var(--soft) 45%,var(--card))}.sat>input:focus-visible,.sat textarea:focus-visible{outline:0}
+.sat:has(>.bad){box-shadow:inset 0 0 0 1.5px var(--iptal)}.sat:has(>.bad)>span{color:var(--iptal)}
+.sat.acik{display:block;padding:9px 14px 8px}.satirli .sat textarea{height:44px;min-height:44px;margin-top:2px;resize:none;font-weight:400}
+.sec{display:flex;background:var(--soft);border-radius:9px;padding:2px}.sec label{position:relative}.sec input{position:absolute;opacity:0;pointer-events:none}
+.sec span{display:block;padding:7px 11px;border-radius:7px;font-size:13.5px;line-height:20px;color:var(--mut);white-space:nowrap;cursor:pointer}
+.sec :checked+span{background:var(--pri);color:var(--on);font-weight:650}.sec :focus-visible+span{outline:2px solid var(--pri);outline-offset:1px}
+.satirli .err{margin:8px 4px 0}.satirli>.btn.pri{margin-top:12px;min-height:46px;border-radius:14px;border-color:var(--tur);background:var(--tur);color:#2b1a08;font-weight:700;flex-shrink:0}
+@media(max-height:690px){.tepe{padding-top:calc(9px + env(safe-area-inset-top));padding-bottom:42px}.satirli h2{margin:7px 14px 3px}.satirli .foto-kart{padding:7px 12px 9px}.satirli .serit{min-height:56px}.sat{min-height:41px}.satirli .sat>input{min-height:40px}.sec span{padding-block:5px}.sat.acik{padding-block:6px 4px}.satirli .sat textarea{height:26px;min-height:26px}.satirli>.btn.pri{margin-top:8px;min-height:42px}}
+@media(max-width:350px){.satirli .serit button:not(.foto),.satirli .ek .serit button:not(.foto){font-size:13px;gap:5px}.sec span{padding-inline:7px;font-size:13px}.sat{gap:8px;padding-inline:11px}}
