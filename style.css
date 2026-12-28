@@ -105,7 +105,7 @@ dialog::backdrop{background:#0009}dialog h2{margin:0 0 8px;font-size:19px}dialog
 .suz #ldurum{flex-grow:1.75}.ikili{background:var(--card)}
 
 /* Kompakt ölçüler */
-:root{--r:8px;--navh:54px;--k:40px}
+:root{--r:8px;--navh:48px;--k:40px}
 body{font-size:15px}main{padding-inline:14px}
 h1,.giris h1{font-size:19px}h2{font-size:15px;margin:16px 0 7px}.mut{font-size:13px}
 nav a{gap:1px;padding:5px 0;font-size:11px;border-top:0}nav svg{width:21px;height:21px;stroke-width:1.8}
@@ -159,12 +159,8 @@ body:has(.detay) #toast{bottom:calc(120px + env(safe-area-inset-bottom))}
 @media(max-height:690px){.tepe{padding-top:calc(9px + env(safe-area-inset-top));padding-bottom:42px}.satirli h2{margin:7px 14px 3px}.satirli .foto-kart{padding:7px 12px 9px}.satirli .serit{min-height:56px}.sat{min-height:41px}.satirli .sat>input{min-height:40px}.sec span{padding-block:5px}.sat.acik{padding-block:6px 4px}.satirli .sat textarea{height:26px;min-height:26px}.satirli>.btn.pri{margin-top:8px;min-height:42px}}
 @media(max-width:350px){.satirli .serit button:not(.foto),.satirli .ek .serit button:not(.foto){font-size:13px;gap:5px}.sec span{padding-inline:6px;font-size:12.5px}.sat{gap:8px;padding-inline:11px}}
 .sat>input[list]::-webkit-calendar-picker-indicator{display:none!important}
-/* Menü: yalnız seçili sekmede yazı */
-nav{height:calc(var(--navh) + env(safe-area-inset-bottom));align-items:center;padding-inline:8px;background:var(--card)}
-nav a{flex:1 1 0;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0;color:var(--mut)}nav svg{width:23px;height:23px;flex:none}
-nav a span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-nav a[aria-current]{flex:0 0 auto;gap:7px;min-height:38px;padding:0 15px;border-radius:19px;background:var(--pri);color:var(--on);font-size:14px;font-weight:650}
-nav a[aria-current] span{position:static;width:auto;height:auto;clip-path:none;white-space:nowrap}
+/* Menü: lacivert, bütün sekmelerin adı görünür */
+nav{background:var(--nav);border-top:0}nav a{color:#ffffffc4}nav a[aria-current]{color:#fff;border:0;box-shadow:inset 0 2px var(--tur)}nav a:focus-visible{outline-color:#fff;outline-offset:-3px}
 @media(max-width:380px){.sec span{padding-inline:8px;font-size:13px}.sec.cok{gap:4px}}
 @media(max-width:350px){.sec span{padding-inline:5px;font-size:12px}}
 @media(max-height:690px){.giris .satirli .ek,.satirli .ek .serit{min-height:38px}.giris .satirli .ek{margin-top:6px}.satirli .link .ust>*{min-height:36px}}
