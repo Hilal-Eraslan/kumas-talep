@@ -1,6 +1,6 @@
 'use strict';
 /* Talep Arşivi: tüm veriler bu cihazda (IndexedDB) tutulur, hiçbir yere gönderilmez. */
-const SURUM = '33'; // her güncellemede surum.json ile birlikte artırılır
+const SURUM = '34'; // her güncellemede surum.json ile birlikte artırılır
 const $ = s => document.querySelector(s), app = $('#app');
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const p2 = n => String(n).padStart(2, '0');
@@ -41,15 +41,36 @@ const newItem = () => ({ id: uid(), detay: '', photos: [] });
 const newDraftIs = () => ({ items: [newItem()] });
 const newDraft = kind => ({ kind, photos: [], kaynak: 'Rakip marka' });
 
-/* Gelen her görsel bir parçadır: kaydın koduna sıra eklenir, ör. K-2612-0001-3.
-   r.parca = { görselId: { no, kalite, begen } }; silinen parçanın numarası başkasına verilmez. */
-function parcala(r) {
-  const ids = (r.getirilen || []).flatMap(g => g.photos), eski = r.parca || {}; let yeni = false;
-  r.parca = {}; r.parcaSon ||= 0;
-  for (const i of ids) { if (!eski[i]) yeni = true; r.parca[i] = eski[i] || { no: ++r.parcaSon, kalite: '', begen: false }; }
+/* Tedarikçiden gelen her kumaşın kendi kodu vardır: tedarikçinin ilk 3 harfi-yılay-sıra, ör. GÖK-2701-0001.
+   r.parca = { görselId: { kod } }. Kod, tedarikçi ismi yazılınca verilir; sonradan değişmez, silinince başkasına verilmez. */
+function parcala(r) { const e = r.parca || {}; r.parca = {}; delete r.parcaSon; for (const i of (r.getirilen || []).flatMap(g => g.photos)) r.parca[i] = { kod: e[i]?.kod || '' }; }
+const parcalar = () => recs.flatMap(r => (r.getirilen || []).flatMap(g => g.photos.map(i => ({ ad: fold(g.tedarikci).trim(), kod: r.parca?.[i]?.kod || '' })))).filter(x => x.kod);
+function onEk(ad) { // aynı tedarikçi hep aynı üç harfi alır; harfler başka tedarikçininse sıradaki harfe geçilir
+  const f = fold(ad).trim(), hepsi = parcalar(), eski = hepsi.find(x => x.ad === f); if (eski) return eski.kod.split('-')[0];
+  const a = [...buyut(ad)].filter(c => /[\p{L}\p{N}]/u.test(c)); while (a.length < 3) a.push('X');
+  const dolu = new Set(hepsi.map(x => fold(x.kod.split('-')[0]))), aday = [...a.slice(2), ...'123456789'].map(c => a[0] + a[1] + c);
+  return aday.find(x => !dolu.has(fold(x))) || aday[0];
+}
+async function kodla(r) {
+  parcala(r); const grup = {};
+  for (const g of r.getirilen || []) {
+    const yok = g.photos.filter(i => !r.parca[i].kod); if (!yok.length || !g.tedarikci.trim()) continue;
+    const d = g.date || today(), k = `${onEk(g.tedarikci)}-${d.slice(2, 4)}${d.slice(5, 7)}-`; (grup[k] ||= []).push(...yok);
+  }
+  if (!Object.keys(grup).length) return [];
+  const yeni = [], var_ = parcalar();
+  await new Promise((ok, no) => {
+    const t = db.transaction(['meta', 'records'], 'readwrite'), m = t.objectStore('meta');
+    for (const [k, ids] of Object.entries(grup)) m.get('sayac' + k).onsuccess = e => {
+      let n = Math.max(0, e.target.result?.v || 0, ...var_.filter(x => x.kod.startsWith(k)).map(x => +x.kod.slice(k.length)));
+      for (const i of ids) if (r.parca[i] && !r.parca[i].kod) { r.parca[i].kod = k + String(++n).padStart(4, '0'); yeni.push(r.parca[i].kod); }
+      m.put({ id: 'sayac' + k, v: n }); r.updatedAt = Date.now(); t.objectStore('records').put(r);
+    };
+    t.oncomplete = ok; t.onabort = t.onerror = () => no(t.error);
+  });
   return yeni;
 }
-const parcaKod = (r, id) => `${r.code}-${r.parca[id].no}`;
+const parcaKod = (r, i) => r.parca?.[i]?.kod || '';
 /* Kod: harf-yılay-sıra, ör. M-2612-0001. Sıra her harf ve ay için 0001'den başlar; o ay eski düzende (M-26-12-003) kayıt varsa oradan devam eder.
    Sayaç ve kayıt aynı işlemde yazılır; silinen kaydın kodu tekrar verilmez, kod sonradan değişmez. */
 const HARF = { 'Metraj': 'M', 'Kartela': 'K', 'Numune topu': 'N' };
@@ -192,7 +213,7 @@ const sade = s => fold(s).replace(/[^a-z0-9]/g, ''); // kod tiresiz ya da küç�
 function filtered() {
   const q = fold(L.q).trim(), qk = sade(q);
   return recs.filter(r => r.kind === L.kind && (!L.ay || r.date.startsWith(L.ay)) && (L.durum === 'uretim' ? uretimde(r) : L.kind !== 'talep' || !L.durum || r.durum === L.durum) &&
-    (!q || (qk && sade(r.code).includes(qk)) || (qk && Object.keys(r.parca || {}).some(i => sade(parcaKod(r, i)) === qk)) || fold([r.code, r.marka, r.talepEden, r.kime, r.tedarikci, r.aciklama, r.link, r.sozlu, r.model, r.kaynak, r.rakip, r.tip, ...(r.getirilen || []).flatMap(g => [g.tedarikci, g.aciklama]), ...Object.values(r.parca || {}).map(p => p.kalite)].join(' ')).includes(q)))
+    (!q || (qk && sade(r.code).includes(qk)) || (qk && Object.keys(r.parca || {}).some(i => sade(parcaKod(r, i)).startsWith(qk))) || fold([r.code, r.marka, r.talepEden, r.kime, r.tedarikci, r.aciklama, r.link, r.sozlu, r.model, r.kaynak, r.rakip, r.tip, ...(r.getirilen || []).flatMap(g => [g.tedarikci, g.aciklama])].join(' ')).includes(q)))
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
 }
 const COP = '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>';
@@ -229,10 +250,11 @@ const CINS = ['Kartela', 'Metraj', 'Numune topu'];
 const uretimde = r => r.uretim === 'Evet';
 const yeniGet = r => ({ id: uid(), cins: tipler(r)[0] || 'Kartela', tedarikci: '', aciklama: '', date: today(), photos: [] });
 const getDolu = g => g.tedarikci.trim() || g.aciklama.trim() || g.photos.length; // boş kutular sayılmaz ve aktarılmaz
+const KODSUZ = 'İsim yazın';
 const tedarikciKart = (r, g) => `<section class="grup ted" data-scope="get:${r.id}:${g.id}">
   <div class="ted-ust"><input data-f="tedarikci" ${klavye('tedarikci')} value="${h(g.tedarikci)}" placeholder="Tedarikçi ismi" aria-label="Tedarikçi ismi" autocomplete="off" list="dl-tedarikci"><button class="cop" data-delget="${g.id}" aria-label="Tedarikçiyi sil">${ikon(COP)}</button></div>
   <div class="dugme tek"><button type="button" data-pick="cam">${ikon(CAM)}${g.photos.length ? 'Çek' : 'Fotoğraf çek'}</button><button type="button" data-pick="gal">${ikon(GAL)}${g.photos.length ? 'Arşiv' : 'Fotoğraf arşivi'}</button></div>
-  ${g.photos.map(i => { const p = r.parca[i], k = parcaKod(r, i); return `<div class="parca${sekme.parca === i ? ' bulunan' : ''}"><button type="button" class="foto" data-view="${i}" aria-label="${h(k)} görselini büyüt">${thumb(i)}</button><div class="ic" data-scope="parca:${r.id}:${i}"><b class="code">${h(k)}</b><input data-f="kalite" value="${h(p.kalite)}" placeholder="Kalite" aria-label="${h(k)} kalite" autocomplete="off"></div><button type="button" class="begen" data-begen="${i}" aria-pressed="${!!p.begen}">${p.begen ? 'Beğenildi' : 'Beğen'}</button></div>`; }).join('')}
+  ${g.photos.length ? `<div class="parcalar">${g.photos.map((i, n) => `<button type="button" class="foto${sekme.parca === i ? ' bulunan' : ''}" data-view="${i}" aria-label="${n + 1}. görseli büyüt">${thumb(i)}<b class="code" data-pk="${i}">${h(parcaKod(r, i) || KODSUZ)}</b></button>`).join('')}</div>` : ''}
   <div class="sec" role="radiogroup" aria-label="Ne getirdim?">${[...CINS, ...(g.cins && !CINS.includes(g.cins) ? [g.cins] : [])].map(v => `<label><input type="radio" name="${g.id}" data-f="cins" value="${v}" ${g.cins === v ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div>
   <input class="not" data-f="aciklama" ${klavye('aciklama')} value="${h(g.aciklama)}" placeholder="Not" aria-label="Not" autocomplete="off"></section>`;
 const tedAd = r => [...new Set(r.getirilen.map(g => g.tedarikci.trim()).filter(Boolean))].join(', ');
@@ -241,8 +263,8 @@ async function eskiTedarikci() {
   recs.forEach(r => { r.getirilen ||= []; });
   const d = recs.filter(r => r.tedarikci);
   d.forEach(r => { if (!r.getirilen.some(g => fold(g.tedarikci).trim() === fold(r.tedarikci).trim())) r.getirilen.push({ id: uid(), cins: '', tedarikci: r.tedarikci, aciklama: '', date: r.date, photos: [] }); r.tedarikci = ''; });
-  const n = recs.filter(parcala); // önceki sürümde eklenen görseller de numara alır
-  if (d.length || n.length) await write('records', st => new Set([...d, ...n]).forEach(r => st.put(r)));
+  if (d.length) await write('records', st => d.forEach(r => st.put(r)));
+  for (const r of [...recs].sort((a, b) => a.createdAt - b.createdAt)) await kodla(r); // önceki sürümde eklenen görseller de kod alır
 }
 const ozet = (r, t = r.kind === 'talep', k = renk(r)) => `<div class="ozet">${kucuk(r)}<div><b>${h(t ? r.marka : kaynakAd(r))}</b><small>${h([t ? r.talepEden : r.kime, trDate(r.date)].filter(Boolean).join(', '))}</small></div>${k ? `<button class="st" data-s="${k[0]}" data-sekme="sonuc">${k[1]}</button>` : ''}</div>`;
 let sekme = { id: '', ad: 'bilgi' }; // kaydın içinde açık olan sekme
@@ -337,7 +359,6 @@ function resolve(el) {
   if (k === 'madde') return { o: draftIs.items.find(i => i.id === id), save: saveDraftIs };
   if (k === 'job') { const o = jobs.find(j => j.id === id); return { o, save: () => saveJob(o), job: 1 }; }
   const r = recs.find(x => x.id === id);
-  if (k === 'parca') return { o: r.parca[gid], save: () => saveRec(r), rec: r };
   return { o: k === 'get' ? r.getirilen.find(g => g.id === gid) : r, save: () => saveRec(r), rec: r };
 }
 app.addEventListener('input', e => {
@@ -360,6 +381,10 @@ app.addEventListener('input', e => {
 for (const olay of ['compositionend', 'focusout']) app.addEventListener(olay, e => { if (YAZIM[e.target.dataset?.f]) duzelt(e.target); });
 app.addEventListener('change', e => {
   const t = e.target;
+  if (t.dataset.f === 'tedarikci') { // isim yazılınca bekleyen kumaşların kodu verilir
+    const r = resolve(t).rec; duzelt(t);
+    kodla(r).then(k => { if (k.length) { document.querySelectorAll('[data-pk]').forEach(b => { b.textContent = parcaKod(r, b.dataset.pk) || KODSUZ; }); toast(`Etikete yazın: ${k[0]}${k[1] ? ` … ${k.at(-1).slice(-4)}` : ''}`); } }).catch(console.error);
+  }
   if (t.id === 'ldurum') { L.durum = t.value; return listBody(); }
   if (/^(is|l)(yil|ay)$/.test(t.id)) {
     const p = t.id.startsWith('is') ? 'is' : 'l', m = $(`#${p}ay`).value, y = $(`#${p}yil`).value || (m && today().slice(0, 4)), v = y + (m && '-' + m);
@@ -422,18 +447,17 @@ async function isKaydet(f, btn) {
 app.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   const recId = location.hash.split('/')[1];
-  if (d.begen) { const r = recs.find(x => x.id === recId), p = r.parca[d.begen]; p.begen = !p.begen; b.setAttribute('aria-pressed', p.begen); b.textContent = p.begen ? 'Beğenildi' : 'Beğen'; await saveRec(r); }
-  else if (d.sekme) { sekme.ad = d.sekme; render(true); }
+  if (d.sekme) { sekme.ad = d.sekme; render(true); }
   else if (d.yilgit) { const y = +(ay.slice(0, 4) || today().slice(0, 4)) + +d.yilgit; ay = y + ay.slice(4); render(); }
   else if (d.ayne) { ay = d.ayne; render(); }
   else if (d.lkind) { L.kind = d.lkind; render(); }
   else if (d.pick) {
     const x = resolve(b);
     pick(d.pick === 'cam', async files => {
-      if (!files.length) return; toast('Görsel ekleniyor…'); let bad = 0; const once = x.rec?.parcaSon || 0, parcali = x.rec && x.o !== x.rec;
+      if (!files.length) return; toast('Görsel ekleniyor…'); let bad = 0; const parcali = x.rec && x.o !== x.rec;
       for (const f of files) { try { x.o.photos.push(await addPhoto(f)); await x.save(); } catch (err) { bad++; console.error(err); } }
-      const son = x.rec?.parcaSon;
-      render(); toast(bad ? `${bad} görsel eklenemedi` : parcali ? `Etikete yazın: ${x.rec.code}-${once + 1}${son > once + 1 ? ` … -${son}` : ''}` : 'Görsel eklendi');
+      const kod = parcali ? await kodla(x.rec) : [];
+      render(); toast(bad ? `${bad} görsel eklenemedi` : kod.length ? `Etikete yazın: ${kod[0]}${kod[1] ? ` … ${kod.at(-1).slice(-4)}` : ''}` : parcali ? 'Kod için tedarikçi ismini yazın' : 'Görsel eklendi');
     });
   }
   else if (d.view) view(d.view, resolve(b));
@@ -474,7 +498,7 @@ async function busy(b, fn) {
 async function view(id, x) {
   const p = await get('photos', id); if (!p) return toast('Görsel bulunamadı');
   const u = URL.createObjectURL(p.full), v = $('#viewer');
-  v.innerHTML = `<img src="${u}" alt="Kumaş görseli">${x?.rec?.parca?.[id] ? `<p class="code">${h(parcaKod(x.rec, id))}</p>` : ''}<div class="row">${x ? '<button class="btn del">Görseli sil</button>' : ''}<button class="btn" autofocus>Kapat</button></div>`;
+  v.innerHTML = `<img src="${u}" alt="Kumaş görseli">${x?.rec && parcaKod(x.rec, id) ? `<p class="code">${h(parcaKod(x.rec, id))}</p>` : ''}<div class="row">${x ? '<button class="btn del">Görseli sil</button>' : ''}<button class="btn" autofocus>Kapat</button></div>`;
   const bd = v.querySelector('.del'), bk = v.querySelector('[autofocus]'); bk.onclick = () => v.close();
   if (bd) bd.onclick = async () => { if (!await ask('Görsel silinsin mi?', 'Bu işlem geri alınamaz.')) return; x.o.photos = x.o.photos.filter(i => i !== id); await x.save(); await dropPhotos([id]); v.close(); render(); };
   v.addEventListener('close', () => URL.revokeObjectURL(u), { once: true }); v.showModal();
@@ -513,8 +537,8 @@ async function excel(data, name) {
     ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
   }
   async function detay(ad, kayitlar) { // her parça ayrı satır
-    const g = kayitlar.flatMap(r => r.getirilen.filter(getDolu).flatMap(x => x.photos.length ? x.photos.map(i => ({ ...x, r, photos: [i], kod: parcaKod(r, i), p: r.parca[i] })) : [{ ...x, r, kod: '', p: {} }]));
-    if (g.length) await sheet(ad, [['Kod', 14, x => x.r.code], ['Parça Kodu', 17, x => x.kod], ['Marka Adı', 18, x => x.r.marka], [kayitlar[0].kind === 'talep' ? 'Talep Eden Kişi' : 'Kime Sunuldu', 20, x => x.r.talepEden || x.r.kime], ['Cinsi', 13, x => x.cins], ['Tedarikçi', 22, x => x.tedarikci], ['Kalite', 22, x => x.p.kalite], ['Beğenildi', 12, x => x.p.begen ? 'Evet' : ''], ['Geliş Tarihi', 13, x => xd(x.date)], ['Not', 36, x => x.aciklama]], g);
+    const g = kayitlar.flatMap(r => r.getirilen.filter(getDolu).flatMap(x => x.photos.length ? x.photos.map(i => ({ ...x, r, photos: [i], kod: parcaKod(r, i) })) : [{ ...x, r, kod: '' }]));
+    if (g.length) await sheet(ad, [['Kod', 14, x => x.r.code], ['Tedarikçi Kodu', 17, x => x.kod], ['Marka Adı', 18, x => x.r.marka], [kayitlar[0].kind === 'talep' ? 'Talep Eden Kişi' : 'Kime Sunuldu', 20, x => x.r.talepEden || x.r.kime], ['Cinsi', 13, x => x.cins], ['Tedarikçi', 22, x => x.tedarikci], ['Geliş Tarihi', 13, x => xd(x.date)], ['Not', 36, x => x.aciklama]], g);
   }
   const T = data.talep, S = data.sunum, I = data.is;
   if (T?.length) {

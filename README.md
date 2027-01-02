@@ -25,8 +25,8 @@ Kayıt girmeye ana ekrandaki simgeden başlayın. iPhone'da Safari'de girilen ka
 
 ## Kodlar
 
-Kod düzeni: `harf-yılay-sıra`, örneğin `M-2612-0001`. Harfler: `M` metraj, `K` kartela, `N` numune topu, `S` sunduğum. Sıra her harf ve ay için 0001'den başlar. Eski düzendeki kodlar (`M-26-12-001`, `T-26-12-001`) değişmez ve aranabilir; aynı ayda eski kod varsa sıra oradan devam eder. Tedarikçiden gelen her görsel bir parçadır ve kaydın kodundan sonra sıra alır: `K-2612-0001-3`. Yıl ve ay, kaydın tarihinden alınır. Talepte birden fazla tip seçildiyse harf, seçilenlerden metraj, kartela, numune topu sırasında ilk gelenindir.
+Kod düzeni: `harf-yılay-sıra`, örneğin `M-2612-0001`. Harfler: `M` metraj, `K` kartela, `N` numune topu, `S` sunduğum. Sıra her harf ve ay için 0001'den başlar. Eski düzendeki kodlar (`M-26-12-001`, `T-26-12-001`) değişmez ve aranabilir; aynı ayda eski kod varsa sıra oradan devam eder. Tedarikçiden gelen her kumaşın kendi kodu vardır: tedarikçinin ilk 3 harfi, yıl, ay ve sıra (`GÖK-2612-0001`). Yıl ve ay, kaydın tarihinden alınır. Talepte birden fazla tip seçildiyse harf, seçilenlerden metraj, kartela, numune topu sırasında ilk gelenindir.
 
-Kumaşı bulmak için Liste sekmesindeki aramaya kodu yazın (`m26120001` de olur, parça kodu da yazılabilir).
+Kumaşı bulmak için Liste sekmesindeki aramaya kodu yazın (`m26120001` de olur, tedarikçi kodu da yazılabilir).
 
 Excel dosyaları [ExcelJS](https://github.com/exceljs/exceljs) (MIT) ile oluşturulur.
