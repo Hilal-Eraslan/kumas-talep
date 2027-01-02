@@ -222,3 +222,12 @@ main:has(>.bant){padding-top:0}
 .haplar button{flex:none}.ozet b,.ozet small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .satirli.ic .serit{flex:none}.ted input:not([type=radio]):focus-visible{outline:0}.ted:focus-within{box-shadow:inset 0 0 0 1.5px var(--pri)}.ted input[list]::-webkit-calendar-picker-indicator{display:none!important}
 @media(max-width:380px){.haplar{gap:5px}.haplar button,.haplar select{padding-left:11px}.haplar select{padding-right:22px;background-position:right 9px center}}
+
+/* Gelen parçalar: her görsel bir satır, kodu kumaşa yazılır */
+.dugme.tek{display:flex;gap:8px;margin-bottom:8px}.dugme.tek button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;border:0;border-radius:10px;background:var(--soft);color:var(--ink);font-size:14.5px;font-weight:600;cursor:pointer}.dugme.tek svg{color:var(--pri);margin:0}
+.parca{display:flex;align-items:center;gap:11px;padding:7px 0;border-top:1px solid var(--line)}.parca:last-of-type{margin-bottom:8px}
+.parca .foto{position:relative;width:54px;height:54px;flex:none;padding:0;border:0;background:none;cursor:pointer}.parca .foto .sw{width:100%;height:100%;border-radius:9px;object-fit:cover;-webkit-mask:none;mask:none;display:block}
+.parca .ic{flex:1;min-width:0}.parca .code{display:block;font-size:15px;white-space:nowrap;letter-spacing:-.02em}.ted .parca .ic input{width:100%;min-height:28px;font-size:16px;color:var(--ink)}
+.begen{min-height:36px;padding:0 12px;border:0;border-radius:18px;background:var(--soft);color:var(--mut);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}.begen[aria-pressed=true]{background:var(--pri);color:var(--on)}
+.parca.bulunan{background:var(--soft);border-radius:10px;margin:0 -6px;padding-inline:6px}.parca.bulunan .begen:not([aria-pressed=true]){background:var(--card)}
+#viewer p.code{color:#fff;font-size:20px;text-align:center;margin:10px 0}
